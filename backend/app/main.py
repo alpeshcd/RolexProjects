@@ -1,4 +1,7 @@
+import logging
 import os
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -13,7 +16,20 @@ from app.api.v1.endpoints import casino_wallet
 # Create database tables
 Base.metadata.create_all(bind=engine)
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # A live feed (stream + settlement) starts with the app, not on the first request
+    if settings.EXCHANGE_PROVIDER == "sportsbook":
+        from app.services.exchange.feed import get_feed
+        try:
+            get_feed()
+        except Exception:
+            logging.getLogger(__name__).exception("Sportsbook feed failed to start")
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title=settings.PROJECT_NAME,
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
     docs_url="/docs",

@@ -138,6 +138,14 @@ def event(event_id: int, account: ExchangeAccount = Depends(get_exchange_account
     return detail
 
 
+@router.get("/feed/status")
+def feed_status(account: ExchangeAccount = Depends(get_exchange_account)):
+    """Market data health: stream, upstream status, settlement. Admin only."""
+    if account.role != "admin":
+        raise HTTPException(status_code=403, detail="Only the Admin account can see the feed status")
+    return get_feed().health()
+
+
 @router.get("/news")
 def news(account: ExchangeAccount = Depends(get_exchange_account), db: Session = Depends(get_db)):
     return get_feed().news(portal_of(db, account).brand_name)
