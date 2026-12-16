@@ -9,6 +9,7 @@ balance moves once when the result is declared.
 Markets: Match Odds (decimal prices) and Bookmaker (rates, 45 = 1.45 decimal).
 """
 import json
+import logging
 import time
 from collections import defaultdict
 from datetime import datetime
@@ -218,6 +219,12 @@ def place_bet(db: Session, user: User, req) -> Bet:
     db.add(bet)
     db.commit()
     db.refresh(bet)
+    # A feed that settles from its own results remembers the runners' ids
+    try:
+        feed.remember_market(db, req.event_id, req.market_type, market)
+    except Exception:
+        db.rollback()
+        logging.getLogger(__name__).exception("Could not record market %s for settlement", req.market_id)
     return bet
 
 
@@ -252,9 +259,16 @@ def pending_markets(db: Session, portal: DomainPortal) -> list[dict]:
     return sorted(out, key=lambda m: m["last_bet_at"], reverse=True)
 
 
-def settle_market(db: Session, portal: DomainPortal, market_id: str, winner: str, declared_by: str) -> MarketResult:
-    if db.query(MarketResult).filter(MarketResult.domain_key == portal.domain_key,
-                                     MarketResult.market_id == market_id).first():
+def settle_market(db: Session, portal: DomainPortal, market_id: str, winner: str, declared_by: str,
+                  late_bets: bool = False) -> MarketResult:
+    """Declare `winner` and settle the market's open bets on this portal.
+
+    late_bets=True: when this exact result is already declared, settle bets
+    that are still open under it (one accepted just as the result came in)
+    instead of refusing."""
+    existing = db.query(MarketResult).filter(MarketResult.domain_key == portal.domain_key,
+                                             MarketResult.market_id == market_id).first()
+    if existing and not (late_bets and existing.winner == winner):
         raise BetRejected("Result for this market is already declared")
     bets = portal_open_bets(db, portal).filter(Bet.market_id == market_id).order_by(Bet.id).all()
     if not bets:
@@ -295,6 +309,12 @@ def settle_market(db: Session, portal: DomainPortal, market_id: str, winner: str
                 created_at=now,
             ))
 
+    if existing:
+        existing.bet_count = (existing.bet_count or 0) + len(bets)
+        db.commit()
+        db.refresh(existing)
+        return existing
+
     result = MarketResult(
         domain_key=portal.domain_key,
         market_id=market_id,
@@ -310,6 +330,54 @@ def settle_market(db: Session, portal: DomainPortal, market_id: str, winner: str
     db.commit()
     db.refresh(result)
     return result
+
+
+def unsettle_market(db: Session, portal: DomainPortal, market_id: str, reason: str) -> int:
+    """Undo a declared result on one portal: every bet it settled is open
+    again and each client's balance gets back exactly what the result moved.
+    Returns how many bets were reopened."""
+    result = db.query(MarketResult).filter(MarketResult.domain_key == portal.domain_key,
+                                           MarketResult.market_id == market_id).first()
+    if not result:
+        raise BetRejected("No result declared for this market")
+    bets = (db.query(Bet)
+            .filter(Bet.market_id == market_id, Bet.status.in_(("won", "lost", "void")),
+                    func.lower(Bet.domain) == portal.domain_url.lower())
+            .order_by(Bet.id).all())
+
+    now = datetime.utcnow()
+    totals: dict[int, float] = defaultdict(float)
+    for b in bets:
+        totals[b.user_id] += b.pl or 0.0
+        b.status = "open"
+        b.pl = 0.0
+        b.settled_at = None
+
+    first = bets[-1] if bets else None
+    for user_id, total in totals.items():
+        total = round(total, 2)
+        if not total:
+            continue
+        user = db.query(User).filter(User.id == user_id).with_for_update().one()
+        user.balance = round((user.balance or 0.0) - total, 2)
+        db.add(AccountStatement(
+            site_user=f"{user.username} ({portal.domain_url})",
+            domain=portal.domain_url,
+            username=user.username,
+            date=now,
+            event_type=(first.sport_name if first else None) or "-",
+            amount=-total,
+            total=-total,
+            balance=user.balance,
+            type="Profit & Loss",
+            dc="Credit" if -total >= 0 else "Debit",
+            description=f"{first.sport_name if first else 'Sport'} / {result.event_name} / {result.market_name} / "
+                        f"Result rolled back ({reason})",
+            created_at=now,
+        ))
+    db.delete(result)
+    db.commit()
+    return len(bets)
 
 
 def bet_row(b: Bet) -> dict:

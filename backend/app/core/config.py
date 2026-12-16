@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     # Market data source for the Mastan master panel.
     # "mock"   – generated fixtures/odds (default, works offline)
     # "mastan" – real Mastan exchange API (requires EXCHANGE_API_KEY + EXCHANGE_API_URL)
+    # "betfair" – Betfair Exchange API (requires BETFAIR_*)
+    # "sportsbook" – the client's Sportsbook Data API (requires SPORTSBOOK_*)
     EXCHANGE_PROVIDER: str = os.getenv("EXCHANGE_PROVIDER", "mock")
 
     # Real Mastan exchange API credentials (only needed when EXCHANGE_PROVIDER=mastan)
@@ -29,6 +31,42 @@ class Settings(BaseSettings):
     BETFAIR_PASSWORD: str = os.getenv("BETFAIR_PASSWORD", "")
     BETFAIR_APP_KEY: str = os.getenv("BETFAIR_APP_KEY", "")
     BETFAIR_PROXY: str = os.getenv("BETFAIR_PROXY", "")
+
+    # ---- Sportsbook Data API (EXCHANGE_PROVIDER=sportsbook) ---------------
+    # The client's data partner. Per environment (sandbox / production) they
+    # send an API host, a stream host, an API key (ak_test_… / ak_live_…) and a
+    # secret (sk_…). Calls only work from server IPs they have whitelisted.
+    SPORTSBOOK_API_URL: str = os.getenv("SPORTSBOOK_API_URL", "")
+    # wss://<stream host>  (the /v1/stream path is added when it is missing)
+    SPORTSBOOK_STREAM_URL: str = os.getenv("SPORTSBOOK_STREAM_URL", "")
+    SPORTSBOOK_API_KEY: str = os.getenv("SPORTSBOOK_API_KEY", "")
+    # Store like a password: only ever in .env / the secret store, never in code or logs
+    SPORTSBOOK_API_SECRET: str = os.getenv("SPORTSBOOK_API_SECRET", "")
+    SPORTSBOOK_TIMEOUT: float = float(os.getenv("SPORTSBOOK_TIMEOUT", "10"))
+    # Their limit is 20 requests/s per key; we stay under it
+    SPORTSBOOK_MAX_RPS: float = float(os.getenv("SPORTSBOOK_MAX_RPS", "15"))
+    # Live odds over the WebSocket stream. Off = every price is fetched over REST.
+    SPORTSBOOK_STREAM_ENABLED: bool = os.getenv("SPORTSBOOK_STREAM_ENABLED", "true").lower() == "true"
+    # Sport ids to subscribe to (comma-separated, max 20). Empty = every sport we are entitled to.
+    SPORTSBOOK_STREAM_SPORTS: str = os.getenv("SPORTSBOOK_STREAM_SPORTS", "")
+    # The stream sends a heartbeat every 10 s. With nothing received for this
+    # long it is treated as down: prices come from REST and, if that fails too,
+    # every market shows SUSPENDED so no bet is taken on an old price.
+    SPORTSBOOK_STALE_SECONDS: int = int(os.getenv("SPORTSBOOK_STALE_SECONDS", "30"))
+    # How often the fixture list is refreshed (they ask for every 1-5 min)
+    SPORTSBOOK_CATALOGUE_SECONDS: int = int(os.getenv("SPORTSBOOK_CATALOGUE_SECONDS", "60"))
+    # Settle bets automatically from the feed's results (DECLARED / VOID / ROLLBACK).
+    # Admins can still declare by hand from the panel.
+    SPORTSBOOK_AUTO_SETTLE: bool = os.getenv("SPORTSBOOK_AUTO_SETTLE", "true").lower() == "true"
+    # Regular check of GET /v1/results, in case a result message was missed
+    SPORTSBOOK_RECONCILE_MINUTES: int = int(os.getenv("SPORTSBOOK_RECONCILE_MINUTES", "15"))
+    # Stake limits are ours: the feed does not send any
+    SPORTSBOOK_MATCH_ODDS_MIN: float = float(os.getenv("SPORTSBOOK_MATCH_ODDS_MIN", "100"))
+    SPORTSBOOK_MATCH_ODDS_MAX: float = float(os.getenv("SPORTSBOOK_MATCH_ODDS_MAX", "200000"))
+    SPORTSBOOK_BOOKMAKER_MIN: float = float(os.getenv("SPORTSBOOK_BOOKMAKER_MIN", "100"))
+    SPORTSBOOK_BOOKMAKER_MAX: float = float(os.getenv("SPORTSBOOK_BOOKMAKER_MAX", "500000"))
+    SPORTSBOOK_FANCY_MIN: float = float(os.getenv("SPORTSBOOK_FANCY_MIN", "100"))
+    SPORTSBOOK_FANCY_MAX: float = float(os.getenv("SPORTSBOOK_FANCY_MAX", "50000"))
 
     # Password given to the auto-created top account of each domain portal, for
     # local testing only. Change it from the panel (or set this) before going live.

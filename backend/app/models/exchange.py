@@ -81,6 +81,23 @@ class MarketResult(Base):
     declared_at = Column(DateTime, default=datetime.utcnow)
 
 
+class FeedMarket(Base):
+    """A feed market someone has bet on, with its runners' feed ids.
+
+    Feed results name the winner by selectionId while bets store the runner
+    name, so this is kept to settle from the feed even after a restart.
+    """
+    __tablename__ = "feed_markets"
+
+    market_id = Column(String(50), primary_key=True)
+    provider = Column(String(20), nullable=False)
+    event_id = Column(Integer, index=True, nullable=False)
+    market_type = Column(String(20), nullable=False)  # match_odds, bookmaker
+    # JSON list of {"selection_id": "…", "name": "…"}
+    runners = Column(Text, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
 class ExchangeTransaction(Base):
     """One chip movement in a master-panel account's A/C statement."""
     __tablename__ = "exchange_transactions"
