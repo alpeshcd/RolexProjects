@@ -1,13 +1,15 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import BetSlip from '../components/BetSlip'
-import { usePageTitle } from '../components/Layout'
+import { useLayout, usePageTitle } from '../components/Layout'
 import { Bookmaker, FancyMarkets, MatchOdds, type SlipPreview } from '../components/markets'
 import Scoreboard from '../components/Scoreboard'
 import { api } from '../lib/api'
-import { fmtAmount, fmtEventDate } from '../lib/format'
+import { useAuth } from '../auth/AuthContext'
+import { fmtAmount, fmtSlashDate } from '../lib/format'
+import { useIsMobile } from '../lib/useIsMobile'
 import { usePolling } from '../lib/usePolling'
-import type { Bet, BookmakerMarket, Selection } from '../types'
+import type { Bet, Selection } from '../types'
 
 const MARKET_REFRESH_MS = 1000
 
@@ -45,184 +47,114 @@ function OpenBets({ bets }: { bets: Bet[] }) {
 
 export default function EventPage() {
     const eventId = Number(useParams().eventId)
+    const { account } = useAuth()
+    const { toast, events } = useLayout()
+    const mobile = useIsMobile()
     const { data: event, error, reload } = usePolling(() => api.event(eventId), MARKET_REFRESH_MS, eventId)
-    const { data: bets, reload: reloadBets } = usePolling(() => api.bets({ status: 'open', event_id: eventId }), 5000, eventId)
+    // Signed-out visitors have no bets, and asking would only be refused
+    const { data: bets, reload: reloadBets } = usePolling(
+        () => (account ? api.bets({ status: 'open', event_id: eventId }) : Promise.resolve([])),
+        5000,
+        `${eventId}|${account?.id ?? ''}`,
+    )
     const [selection, setSelection] = useState<Selection | null>(null)
     const [amounts, setAmounts] = useState<{ win: number; lose: number } | null>(null)
-    const [sideTab, setSideTab] = useState<'place' | 'mybets'>('place')
+    const [tab, setTab] = useState<'odds' | 'bets'>('odds')
 
     usePageTitle(event?.name ?? 'Match')
 
-    const onSlipChange = useCallback((a: { win: number; lose: number } | null) => setAmounts(a), [])
     const closeSlip = useCallback(() => {
         setSelection(null)
         setAmounts(null)
     }, [])
+    // Another match opened from the ticker or search: its slip must not carry over
+    useEffect(() => closeSlip(), [eventId, closeSlip])
     const onPlaced = useCallback(() => {
         closeSlip()
         reload()
         reloadBets()
     }, [closeSlip, reload, reloadBets])
 
-    const handlePick = useCallback((sel: Selection) => {
-        setSelection(sel)
-        setSideTab('place')
-    }, [])
-
     if (!event) {
         return error ? (
-            <div className="error-box">
+            <p className="empty">
                 {error}. <Link to="/home">Back to matches</Link>
-            </div>
+            </p>
         ) : (
-            <div className="loading">Loading match…</div>
+            <p className="empty">Loading match…</p>
         )
     }
 
     const { match_odds, bookmaker, fancy } = event.markets
+    const others = events.filter((e) => e.event_id !== event.event_id && e.badges.bookmaker)
+    const started = others.find((e) => e.inplay)
+    const upcoming = others.find((e) => !e.inplay)
     const preview: SlipPreview | null =
         selection && amounts ? { marketId: selection.marketId, runner: selection.runner, ...amounts } : null
+    const common = { canBet: event.betting_open, onPick: setSelection, preview }
 
-    // Mini Bookmaker market derived or separate for display matching screenshot 4
-    const miniBookmaker: BookmakerMarket | null = bookmaker
-        ? {
-              ...bookmaker,
-              id: `${bookmaker.id}-mini`,
-              name: 'MINI BOOKMAKER',
-              min: 100,
-              max: 200000,
-          }
-        : null
-
-    const common = { canBet: event.betting_open, onPick: handlePick, preview }
-
-    const openBetsCount = bets?.length ?? 0
+    const slip = selection && (
+        <>
+            <div className={`slip-title ${selection.side}`}>
+                <span>{selection.side}</span>
+                <b>{selection.runner}</b>
+                <button type="button" onClick={closeSlip} aria-label="Close bet slip">✕</button>
+            </div>
+            <BetSlip
+                key={`${selection.marketId}|${selection.runner}|${selection.side}|${selection.rate}`}
+                eventId={event.event_id}
+                selection={selection}
+                inplay={event.inplay}
+                onChange={setAmounts}
+                onCancel={closeSlip}
+                onPlaced={onPlaced}
+            />
+        </>
+    )
 
     return (
-        <div className="event-page-container">
-            {/* Top Match Header Bar matching Screenshot 3 & 4 */}
-            <div className="event-top-banner">
-                <span className="event-banner-title">{event.name.toUpperCase()}</span>
-                <span className="event-banner-time">
-                    {event.inplay && <span className="live-dot" title="In play" />}
-                    {fmtEventDate(event.open_date)}
-                </span>
+        <div className="event">
+            <div className="event-tabs m-only">
+                <button type="button" className={tab === 'odds' ? 'active' : ''} onClick={() => setTab('odds')}>ODDS</button>
+                <button type="button" className={tab === 'bets' ? 'active' : ''} onClick={() => setTab('bets')}>
+                    MATCHED BET ({bets?.length ?? 0})
+                </button>
+            </div>
+            <div className="event-main">
+                <div className="event-title">
+                    <b>{event.name}</b>
+                    <span>{fmtSlashDate(event.open_date, true)}</span>
+                </div>
+                {mobile && tab === 'bets' ? (
+                    <OpenBets bets={bets ?? []} />
+                ) : (
+                    <>
+                        {!event.betting_open && (
+                            <p className="warning">Betting is paused: live odds are temporarily unavailable.</p>
+                        )}
+                        <Scoreboard event={event} />
+                        {match_odds && <MatchOdds market={match_odds} remark={upcoming && `${upcoming.name} : Advance Match Bets Started`} positions={event.positions[match_odds.id]} {...common} />}
+                        {bookmaker && <Bookmaker market={bookmaker} remark={started && `${started.name} : Match Bets Started`} positions={event.positions[bookmaker.id]} {...common} />}
+                        <FancyMarkets fancy={fancy} onPick={() => toast('Fancy betting is not open yet', 'error')} />
+                    </>
+                )}
             </div>
 
-            {!event.betting_open && (
-                <div className="warning-banner">Betting is paused: live odds are temporarily unavailable.</div>
+            {!mobile && (
+                <div className="event-side">
+                    <div className="side-card">
+                        <h2>Place Bet</h2>
+                        {slip}
+                    </div>
+                    <div className="side-card">
+                        <h2>My Bet</h2>
+                        {!!bets?.length && <OpenBets bets={bets} />}
+                    </div>
+                </div>
             )}
-
-            <div className="event-two-column-layout">
-                {/* Left Main Column: Scoreboard + All Markets */}
-                <div className="event-main-column">
-                    <Scoreboard event={event} />
-
-                    {/* Match Odds */}
-                    {match_odds && (
-                        <MatchOdds
-                            market={match_odds}
-                            positions={event.positions[match_odds.id]}
-                            {...common}
-                        />
-                    )}
-
-                    {/* Main Bookmaker */}
-                    {bookmaker && (
-                        <Bookmaker
-                            market={bookmaker}
-                            positions={event.positions[bookmaker.id]}
-                            {...common}
-                        />
-                    )}
-
-                    {/* Mini Bookmaker */}
-                    {miniBookmaker && (
-                        <Bookmaker
-                            market={miniBookmaker}
-                            positions={event.positions[miniBookmaker.id]}
-                            isMini={true}
-                            {...common}
-                        />
-                    )}
-
-                    {/* Fancy / Session Markets */}
-                    <FancyMarkets
-                        fancy={fancy as any}
-                        canBet={event.betting_open}
-                        onPick={handlePick}
-                    />
-                </div>
-
-                {/* Right Side Column: Place Bet / My Bet Tabbed Container matching Screenshot 4 */}
-                <div className="event-side-column">
-                    <div className="betslip-box-card">
-                        <div className="betslip-header-tabs">
-                            <button
-                                type="button"
-                                className={`betslip-tab-btn ${sideTab === 'place' ? 'active' : ''}`}
-                                onClick={() => setSideTab('place')}
-                            >
-                                Place Bet
-                            </button>
-                            <button
-                                type="button"
-                                className={`betslip-tab-btn ${sideTab === 'mybets' ? 'active' : ''}`}
-                                onClick={() => setSideTab('mybets')}
-                            >
-                                My Bet {openBetsCount > 0 ? `(${openBetsCount})` : ''}
-                            </button>
-                        </div>
-
-                        <div className="betslip-card-body">
-                            {sideTab === 'place' ? (
-                                selection ? (
-                                    <BetSlip
-                                        key={`${selection.marketId}|${selection.runner}|${selection.side}|${selection.rate}`}
-                                        eventId={event.event_id}
-                                        selection={selection}
-                                        inplay={event.inplay}
-                                        onChange={onSlipChange}
-                                        onCancel={closeSlip}
-                                        onPlaced={onPlaced}
-                                    />
-                                ) : (
-                                    <div className="betslip-empty-hint">
-                                        <div className="hint-icon">🎯</div>
-                                        <div className="hint-text">Click on any Back or Lay odds to place your bet.</div>
-                                    </div>
-                                )
-                            ) : (
-                                <OpenBets bets={bets ?? []} />
-                            )}
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            {/* Mobile Bottom Bet Slip Sheet (Active on screens < 768px when an odds button is tapped) */}
-            {selection && (
-                <div className="mobile-betslip-overlay" onClick={closeSlip}>
-                    <div className="mobile-betslip-drawer" onClick={(e) => e.stopPropagation()}>
-                        <div className={`mobile-betslip-top-bar ${selection.side}`}>
-                            <span className="mobile-betslip-tag">{selection.side.toUpperCase()}</span>
-                            <span className="mobile-betslip-runner-name">{selection.runner}</span>
-                            <button type="button" className="mobile-betslip-close-btn" onClick={closeSlip} aria-label="Close">
-                                ✕
-                            </button>
-                        </div>
-                        <div className="mobile-betslip-body">
-                            <BetSlip
-                                key={`m-${selection.marketId}|${selection.runner}|${selection.side}|${selection.rate}`}
-                                eventId={event.event_id}
-                                selection={selection}
-                                inplay={event.inplay}
-                                onChange={onSlipChange}
-                                onCancel={closeSlip}
-                                onPlaced={onPlaced}
-                            />
-                        </div>
-                    </div>
+            {mobile && selection && (
+                <div className="slip-overlay" onClick={closeSlip}>
+                    <div className="slip-sheet" onClick={(e) => e.stopPropagation()}>{slip}</div>
                 </div>
             )}
         </div>

@@ -26,6 +26,7 @@ import toast from '@/components/ui/toast'
 import Notification from '@/components/ui/Notification'
 import { apiGetUsers } from '@/services/AuthService'
 import { apiGetPortals } from '@/services/GlobalSearchService'
+import ManualTransactionModal from '../components/ManualTransactionModal'
 import type { User } from '@/@types/auth'
 import type { DomainPortal } from '@/@types/globalSearch'
 
@@ -422,10 +423,18 @@ const ClientsView = () => {
                 </div>
             </Card>
 
-            {/* Quick Action Modal */}
+            <ManualTransactionModal
+                open={actionModalType === 'deposit' || actionModalType === 'withdraw'}
+                type={actionModalType === 'withdraw' ? 'withdraw' : 'deposit'}
+                client={activeClient}
+                onClose={() => setActionModalType(null)}
+                onSuccess={() => fetchClients()}
+            />
+
+            {/* Statement Modal */}
             <Modal
-                title={`Client Action: ${actionModalType?.toUpperCase() || ''}`}
-                open={!!actionModalType}
+                title="Client Action: STATEMENT"
+                open={actionModalType === 'statement'}
                 onCancel={() => setActionModalType(null)}
                 footer={[
                     <Button key="close" onClick={() => setActionModalType(null)}>
@@ -436,21 +445,15 @@ const ClientsView = () => {
                         type="primary"
                         onClick={() => {
                             if (!activeClient) return
-                            const targetRoute =
-                                actionModalType === 'statement'
-                                    ? `/statement?user=${activeClient.username}`
-                                    : actionModalType === 'deposit'
-                                    ? `/deposits/history?user=${activeClient.username}`
-                                    : `/withdrawals/history?user=${activeClient.username}`
                             setActionModalType(null)
-                            navigate(targetRoute)
+                            navigate(`/statement?user=${activeClient.username}`)
                         }}
                     >
-                        Open Full {actionModalType?.toUpperCase()} Page →
+                        Open Full STATEMENT Page →
                     </Button>,
                 ]}
             >
-                {activeClient && actionModalType && (
+                {activeClient && (
                     <div className="space-y-3 pt-2 text-xs">
                         <div className="bg-surface-2 p-3 rounded border border-line space-y-1.5">
                             <div className="flex justify-between items-center">
@@ -474,15 +477,7 @@ const ClientsView = () => {
                         </div>
 
                         <div className="p-3 bg-primary-subtle border border-primary-subtle rounded text-primary">
-                            {actionModalType === 'statement' && (
-                                <p>Viewing live statement ledger records for client <strong>{activeClient.username}</strong>.</p>
-                            )}
-                            {actionModalType === 'deposit' && (
-                                <p>Client has completed <strong>{activeClient.deposit_count || 0}</strong> deposits. You can check UTR receipts and approved amounts.</p>
-                            )}
-                            {actionModalType === 'withdraw' && (
-                                <p>Viewing withdrawal payout history and settlement status for client <strong>{activeClient.username}</strong>.</p>
-                            )}
+                            <p>Viewing live statement ledger records for client <strong>{activeClient.username}</strong>.</p>
                         </div>
                     </div>
                 )}

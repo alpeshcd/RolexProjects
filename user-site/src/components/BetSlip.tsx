@@ -3,7 +3,7 @@ import { useAuth } from '../auth/AuthContext'
 import { api } from '../lib/api'
 import { fmtAmount, tickDown, tickUp } from '../lib/format'
 import type { Selection } from '../types'
-import { useToast } from './Layout'
+import { useLayout } from './Layout'
 
 const QUICK_STAKES = [100, 500, 1000, 5000, 10000, 25000, 50000, 100000]
 
@@ -29,7 +29,7 @@ interface Props {
 
 export default function BetSlip({ eventId, selection, inplay, onChange, onCancel, onPlaced }: Props) {
     const { setAccount, account } = useAuth()
-    const toast = useToast()
+    const { toast, openAuth } = useLayout()
     const [rate, setRate] = useState(selection.rate)
     const [stake, setStake] = useState('')
     const [busy, setBusy] = useState(false)
@@ -51,7 +51,7 @@ export default function BetSlip({ eventId, selection, inplay, onChange, onCancel
     const submit = async (e: FormEvent) => {
         e.preventDefault()
         if (!account) {
-            setError('Please login to your account to place bets.')
+            openAuth('login')
             return
         }
         if (stakeNum < selection.min || stakeNum > selection.max) {

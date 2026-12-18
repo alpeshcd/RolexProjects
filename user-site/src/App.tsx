@@ -4,10 +4,12 @@ import { AuthProvider, useAuth } from './auth/AuthContext'
 import Layout from './components/Layout'
 import ChangePassword from './pages/ChangePassword'
 import Casino from './pages/Casino'
+import CasinoGame from './pages/CasinoGame'
 import EventPage from './pages/EventPage'
 import Home from './pages/Home'
-import Login from './pages/Login'
 import MyBets from './pages/MyBets'
+import Others from './pages/Others'
+import Rules from './pages/Rules'
 import Statement from './pages/Statement'
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -15,6 +17,12 @@ function RequireAuth({ children }: { children: ReactNode }) {
     if (!ready) return <div className="loading full">Loading…</div>
     if (!account) return <Navigate to="/login" replace />
     return <>{children}</>
+}
+
+// Opened by a protected page: back to the matches once signed in
+function LoginRoute() {
+    const { account } = useAuth()
+    return account ? <Navigate to="/home" replace /> : <Home />
 }
 
 function NotFound() {
@@ -30,17 +38,19 @@ export default function App() {
         <AuthProvider>
             <BrowserRouter>
                 <Routes>
-                    {/* Standalone Login Page */}
-                    <Route path="/login" element={<Login />} />
-
                     {/* Main Layout containing Public & Authenticated Pages */}
                     <Route element={<Layout />}>
                         <Route index element={<Navigate to="/home" replace />} />
                         {/* Publicly Accessible Live Odds & Matches */}
                         <Route path="/home" element={<Home />} />
+                        {/* The home page with the login popup open */}
+                        <Route path="/login" element={<LoginRoute />} />
                         <Route path="/sport/:sportId" element={<Home />} />
                         <Route path="/event/:eventId" element={<EventPage />} />
+                        <Route path="/others" element={<Others />} />
+                        <Route path="/rules" element={<Rules />} />
                         <Route path="/casino" element={<Casino />} />
+                        <Route path="/casino/:tableId" element={<CasinoGame />} />
 
                         {/* Protected Account Pages */}
                         <Route

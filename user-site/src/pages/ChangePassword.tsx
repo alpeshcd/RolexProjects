@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { usePageTitle, useToast } from '../components/Layout'
+import { useLayout, usePageTitle } from '../components/Layout'
 import { api } from '../lib/api'
 
 export default function ChangePassword() {
     usePageTitle('Change Password')
-    const toast = useToast()
+    const { toast } = useLayout()
     const [form, setForm] = useState({ old: '', next: '', confirm: '' })
     const [error, setError] = useState<string | null>(null)
     const [busy, setBusy] = useState(false)

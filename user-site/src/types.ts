@@ -91,6 +91,19 @@ export interface BookmakerMarket {
     runners: { name: string; back: number; lay: number }[]
 }
 
+export interface FancyLine {
+    id: string
+    name: string
+    // "session" or "oddeven"; the live feed adds the provider's category
+    type: string
+    category?: string | null
+    status: MarketStatus
+    min: number
+    max: number
+    no: { value: number; rate: number | string }
+    yes: { value: number; rate: number | string }
+}
+
 export interface CricketScore {
     type: 'cricket'
     format: string
@@ -126,7 +139,7 @@ export interface EventDetail extends ExchangeEvent {
     markets: {
         match_odds: MatchOddsMarket | null
         bookmaker: BookmakerMarket | null
-        fancy: unknown[]
+        fancy: FancyLine[]
         last_digit: unknown | null
     }
     // {market_id: {runner: profit/loss if that runner wins}}
@@ -197,7 +210,7 @@ export interface CasinoTable {
 export interface CasinoLaunch {
     table_id: string
     table_name: string
-    // The provider's game URL to open in an iframe, or a local demo path
+    // The provider's game URL, or the built-in demo table's page
     launch_url: string
     token: string | null
     provider: string

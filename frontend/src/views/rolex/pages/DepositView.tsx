@@ -36,6 +36,7 @@ import {
     apiRemoveUTR,
 } from '@/services/DepositsService'
 import { apiGetActiveAccounts, apiGetAccounts } from '@/services/BankAccountsService'
+import ManualTransactionModal from '../components/ManualTransactionModal'
 import type { Deposit, UTREntry } from '@/@types/deposit'
 import type { BankAccount } from '@/@types/account'
 import {
@@ -138,6 +139,8 @@ const DepositView = () => {
 
     // Removed UTR filter (Screenshot 5)
     const [removedUtrSearch, setRemovedUtrSearch] = useState<string>('')
+
+    const [isManualOpen, setIsManualOpen] = useState<boolean>(false)
 
     // Proof Modal State
     const [selectedProofDeposit, setSelectedProofDeposit] = useState<Deposit | null>(null)
@@ -416,6 +419,13 @@ const DepositView = () => {
                 </div>
 
                 <Space wrap>
+                    <Button
+                        type="primary"
+                        icon={<PlusOutlined />}
+                        onClick={() => setIsManualOpen(true)}
+                    >
+                        Manual Deposit
+                    </Button>
                     <Button
                         icon={<ReloadOutlined />}
                         onClick={reloadCurrentTab}
@@ -1181,6 +1191,13 @@ const DepositView = () => {
                     </div>
                 )}
             </div>
+
+            <ManualTransactionModal
+                open={isManualOpen}
+                type="deposit"
+                onClose={() => setIsManualOpen(false)}
+                onSuccess={reloadCurrentTab}
+            />
 
             {/* Proof Receipt Modal */}
             <Modal

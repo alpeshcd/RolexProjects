@@ -1,6 +1,8 @@
-import { useState } from 'react'
-import { fmtAmount, fmtPrice, fmtSize } from '../lib/format'
-import type { BookmakerMarket, MarketType, MatchOddsMarket, Selection, Side } from '../types'
+import { useState, type ReactNode } from 'react'
+import { fmtAmount, fmtK, fmtPrice } from '../lib/format'
+import { useIsMobile } from '../lib/useIsMobile'
+import type { BookmakerMarket, FancyLine, MarketType, MatchOddsMarket, PriceSize, Selection, Side } from '../types'
+import Icon from './icons'
 
 export interface SlipPreview {
     marketId: string
@@ -16,21 +18,16 @@ interface MarketProps {
     preview: SlipPreview | null
 }
 
+// The red line that runs under a market
+function Remark({ text }: { text?: string }) {
+    return text ? <div className="mk-remark"><span>{text}</span></div> : null
+}
+
 function signed(v: number): string {
     return `${v > 0 ? '+' : ''}${fmtAmount(v)}`
 }
 
-function Position({
-    runner,
-    positions,
-    preview,
-    marketId,
-}: {
-    runner: string
-    positions: Record<string, number> | undefined
-    preview: SlipPreview | null
-    marketId: string
-}) {
+function Position({ runner, positions, preview, marketId }: Pick<MarketProps, 'positions' | 'preview'> & { runner: string; marketId: string }) {
     const current = positions?.[runner]
     const next =
         preview && preview.marketId === marketId
@@ -40,468 +37,231 @@ function Position({
     return (
         <span className="mk-pos">
             {current !== undefined && <span className={current < 0 ? 'neg' : 'pos'}>{signed(current)}</span>}
-            {next !== undefined && <span className={`mk-next ${next < 0 ? 'neg' : 'pos'}`}>» {signed(next)}</span>}
+            {next !== undefined && <span className={next < 0 ? 'neg' : 'pos'}> » {signed(next)}</span>}
         </span>
     )
 }
 
-function pick(
-    type: MarketType,
-    market: { id: string; min: number; max: number },
-    runner: string,
-    runners: string[],
-    side: Side,
-    rate: number
-): Selection {
-    return { marketType: type, marketId: market.id, runner, runners, side, rate, min: market.min, max: market.max }
+// null when the market takes bets, otherwise what to print over the prices
+function closedLabel(status: string | undefined): string | null {
+    return !status || status === 'OPEN' ? null : status.replace(/_/g, ' ')
 }
 
-/* ---------------- MATCH ODDS ---------------- */
-export function MatchOdds({
+function MarketTitle({ children, info }: { children: ReactNode; info: string }) {
+    return (
+        <div className="mk-title">
+            <b>{children}</b>
+            <span title={info}><Icon name="info" size={15} /></span>
+        </div>
+    )
+}
+
+interface Cell {
+    side: Side
+    depth: 0 | 1 | 2
+    // What is printed, and the rate the slip opens with
+    level: { rate: number; note: string } | null
+}
+
+// Back prices run best-to-worst outwards to the left, lay prices to the right
+const LADDER: { side: Side; depth: 0 | 1 | 2 }[] = [
+    { side: 'back', depth: 2 },
+    { side: 'back', depth: 1 },
+    { side: 'back', depth: 0 },
+    { side: 'lay', depth: 0 },
+    { side: 'lay', depth: 1 },
+    { side: 'lay', depth: 2 },
+]
+
+function RunnerTable({
+    type,
     market,
+    cellsOf,
     positions,
     canBet,
     onPick,
     preview,
-}: MarketProps & { market: MatchOddsMarket }) {
+}: MarketProps & {
+    type: MarketType
+    market: { id: string; status: string; min: number; max: number; runners: { name: string }[] }
+    cellsOf: (index: number) => Cell[]
+}) {
     const names = market.runners.map((r) => r.name)
-    const isSuspended = market.status && market.status !== 'OPEN'
+    const closed = closedLabel(market.status)
 
     return (
-        <section className="market-box match-odds-box">
-            {/* Dark teal header with (i) */}
-            <div className="market-header">
-                <span className="market-header-title">Match Odds</span>
-                <span className="market-info-circle">i</span>
-            </div>
-
-            {/* Sub-header with Min/Max and BACK / LAY columns */}
-            <div className="market-sub-head">
-                <div className="market-limits">
-                    Min: {fmtAmount(market.min || 100)} Max: {fmtAmount(market.max || 25000)}
-                </div>
-                <div className="market-head-cols mo-cols">
-                    <span className="mo-head-back">BACK</span>
-                    <span className="mo-head-lay">LAY</span>
+        <div className={`mk-table ${type === 'match_odds' ? 'best-only' : ''}`}>
+            <div className="mk-row mk-head">
+                <span className="mk-limits">Min: {fmtK(market.min)} Max: {fmtK(market.max)}</span>
+                <div className="mk-cells">
+                    <i className="depth" /><i className="depth" />
+                    <b className="back">BACK</b>
+                    <b className="lay">LAY</b>
+                    <i className="depth" /><i className="depth" />
                 </div>
             </div>
+            {market.runners.map((r, index) => (
+                <div className="mk-row" key={r.name}>
+                    <div className="mk-runner">
+                        <b>{r.name}</b>
+                        <Position runner={r.name} positions={positions} preview={preview} marketId={market.id} />
+                    </div>
+                    <div className="mk-cells">
+                        {cellsOf(index).map(({ side, depth, level }) => (
+                            <button
+                                key={`${side}${depth}`}
+                                type="button"
+                                className={`mk-cell ${side} d${depth} ${depth ? 'depth' : ''}`}
+                                disabled={!canBet || !!closed || !level}
+                                aria-label={`${side} ${r.name}${level ? ` at ${level.rate}` : ''}`}
+                                onClick={() =>
+                                    level &&
+                                    onPick({
+                                        marketType: type,
+                                        marketId: market.id,
+                                        runner: r.name,
+                                        runners: names,
+                                        side,
+                                        rate: level.rate,
+                                        min: market.min,
+                                        max: market.max,
+                                    })
+                                }
+                            >
+                                <b>{level ? fmtPrice(level.rate) : '-'}</b>
+                                <small>{level?.note ?? '0.0'}</small>
+                            </button>
+                        ))}
+                        {closed && <span className="mk-closed">{closed}</span>}
+                    </div>
+                </div>
+            ))}
+        </div>
+    )
+}
 
-            {/* Runners */}
-            <div className="market-body">
-                {market.runners.map((r) => (
-                    <div className="market-runner-row" key={r.name}>
-                        <div className="market-runner-info">
-                            <span className="runner-name">{r.name}</span>
-                            <Position runner={r.name} positions={positions} preview={preview} marketId={market.id} />
-                        </div>
+export function MatchOdds({ market, remark, ...props }: MarketProps & { market: MatchOddsMarket; remark?: string }) {
+    const toLevel = (ps: PriceSize | undefined) => (ps ? { rate: ps.price, note: String(Number(ps.size.toFixed(2))) } : null)
+    return (
+        <section className="market">
+            <MarketTitle info={`Stake ${fmtAmount(market.min)} to ${fmtAmount(market.max)}`}>Match Odds</MarketTitle>
+            <RunnerTable
+                type="match_odds"
+                market={market}
+                cellsOf={(i) => LADDER.map((c) => ({ ...c, level: toLevel(market.runners[i][c.side][c.depth]) }))}
+                {...props}
+            />
+            <Remark text={remark} />
+        </section>
+    )
+}
 
-                        <div className="mo-price-cols">
-                            {/* 3 Back Columns */}
-                            <button
-                                type="button"
-                                className="mo-btn back depth-2"
-                                disabled={!canBet || isSuspended || !r.back[2]}
-                                onClick={() => r.back[2] && onPick(pick('match_odds', market, r.name, names, 'back', r.back[2].price))}
-                            >
-                                <span className="p-val">{r.back[2] ? fmtPrice(r.back[2].price) : '-'}</span>
-                                {r.back[2] && <span className="p-size">{fmtSize(r.back[2].size)}</span>}
-                            </button>
-                            <button
-                                type="button"
-                                className="mo-btn back depth-1"
-                                disabled={!canBet || isSuspended || !r.back[1]}
-                                onClick={() => r.back[1] && onPick(pick('match_odds', market, r.name, names, 'back', r.back[1].price))}
-                            >
-                                <span className="p-val">{r.back[1] ? fmtPrice(r.back[1].price) : '-'}</span>
-                                {r.back[1] && <span className="p-size">{fmtSize(r.back[1].size)}</span>}
-                            </button>
-                            <button
-                                type="button"
-                                className="mo-btn back best"
-                                disabled={!canBet || isSuspended || !r.back[0]}
-                                onClick={() => r.back[0] && onPick(pick('match_odds', market, r.name, names, 'back', r.back[0].price))}
-                            >
-                                <span className="p-val">{r.back[0] ? fmtPrice(r.back[0].price) : '-'}</span>
-                                {r.back[0] && <span className="p-size">{fmtSize(r.back[0].size)}</span>}
-                            </button>
+export function Bookmaker({ market, remark, ...props }: MarketProps & { market: BookmakerMarket; remark?: string }) {
+    const note = fmtK(market.max)
+    return (
+        <section className="market">
+            <MarketTitle info={`Stake ${fmtAmount(market.min)} to ${fmtAmount(market.max)}`}>BOOKMAKER</MarketTitle>
+            <RunnerTable
+                type="bookmaker"
+                market={market}
+                cellsOf={(i) =>
+                    LADDER.map((c) => {
+                        const rate = market.runners[i][c.side]
+                        return { ...c, level: c.depth === 0 && rate > 0 ? { rate, note } : null }
+                    })
+                }
+                {...props}
+            />
+            <Remark text={remark} />
+        </section>
+    )
+}
 
-                            {/* 3 Lay Columns */}
-                            <button
-                                type="button"
-                                className="mo-btn lay best"
-                                disabled={!canBet || isSuspended || !r.lay[0]}
-                                onClick={() => r.lay[0] && onPick(pick('match_odds', market, r.name, names, 'lay', r.lay[0].price))}
-                            >
-                                <span className="p-val">{r.lay[0] ? fmtPrice(r.lay[0].price) : '-'}</span>
-                                {r.lay[0] && <span className="p-size">{fmtSize(r.lay[0].size)}</span>}
-                            </button>
-                            <button
-                                type="button"
-                                className="mo-btn lay depth-1"
-                                disabled={!canBet || isSuspended || !r.lay[1]}
-                                onClick={() => r.lay[1] && onPick(pick('match_odds', market, r.name, names, 'lay', r.lay[1].price))}
-                            >
-                                <span className="p-val">{r.lay[1] ? fmtPrice(r.lay[1].price) : '-'}</span>
-                                {r.lay[1] && <span className="p-size">{fmtSize(r.lay[1].size)}</span>}
-                            </button>
-                            <button
-                                type="button"
-                                className="mo-btn lay depth-2"
-                                disabled={!canBet || isSuspended || !r.lay[2]}
-                                onClick={() => r.lay[2] && onPick(pick('match_odds', market, r.name, names, 'lay', r.lay[2].price))}
-                            >
-                                <span className="p-val">{r.lay[2] ? fmtPrice(r.lay[2].price) : '-'}</span>
-                                {r.lay[2] && <span className="p-size">{fmtSize(r.lay[2].size)}</span>}
-                            </button>
+/* ---------------- FANCY ---------------- */
+const FANCY_GROUPS = ['SESSIONS', 'W/P MARKET', 'ODD/EVEN', 'XTRA MARKET', 'METER', 'KHADDA', 'OVER BY OVER'] as const
+type FancyGroup = (typeof FANCY_GROUPS)[number]
 
-                            {/* Suspended overlay if closed */}
-                            {isSuspended && <div className="market-suspended-overlay">SUSPENDED</div>}
-                        </div>
+function fancyGroup(line: FancyLine): FancyGroup {
+    const text = `${line.type} ${line.category ?? ''}`.toLowerCase()
+    if (text.includes('odd')) return 'ODD/EVEN'
+    if (text.includes('meter')) return 'METER'
+    if (text.includes('khad')) return 'KHADDA'
+    if (text.includes('over')) return 'OVER BY OVER'
+    if (line.type !== 'session') return 'XTRA MARKET'
+    // Wicket / player lines are the ones quoted with a spread in the rate
+    return line.no.rate === line.yes.rate ? 'SESSIONS' : 'W/P MARKET'
+}
+
+function FancyRow({ line, oddEven, onPick }: { line: FancyLine; oddEven: boolean; onPick: () => void }) {
+    const [info, setInfo] = useState(false)
+    const closed = closedLabel(line.status)
+    const limits = `Min: ${fmtK(line.min)} Max: ${fmtK(line.max)}`
+    return (
+        <div className="fancy-row">
+            <div className="fancy-name">
+                <span>{line.name}{info && <small>{limits}</small>}</span>
+                <button type="button" className="m-only" onClick={() => setInfo((i) => !i)} aria-expanded={info} aria-label={`Limits for ${line.name}`}>
+                    <Icon name="info" size={12} />
+                </button>
+            </div>
+            <div className="fancy-odds">
+                {([['lay', line.no], ['back', line.yes]] as const).map(([side, q]) => (
+                    <button key={side} type="button" className={`mk-cell ${oddEven ? 'back' : side} d0`} disabled={!!closed} onClick={onPick}>
+                        <b>{q.value || '-'}</b>
+                        <small>{oddEven ? line.max : q.rate}</small>
+                    </button>
+                ))}
+                <span className="fancy-limits d-only"><i>Min: {fmtK(line.min)}</i> <i>Max: {fmtK(line.max)}</i></span>
+                {closed && <span className="mk-closed">{closed}</span>}
+            </div>
+        </div>
+    )
+}
+
+export function FancyMarkets({ fancy, onPick }: { fancy: FancyLine[]; onPick: () => void }) {
+    const mobile = useIsMobile()
+    const [tab, setTab] = useState<'ALL' | FancyGroup>('ALL')
+    if (!fancy.length) return null
+
+    const groups = FANCY_GROUPS.map((name) => ({ name, lines: fancy.filter((l) => fancyGroup(l) === name) })).filter(
+        (g) => g.lines.length && (tab === 'ALL' || tab === g.name),
+    )
+    // Two columns that fill independently, so a short group leaves no gap
+    const columns = mobile ? [groups] : [groups.filter((_, i) => i % 2 === 0), groups.filter((_, i) => i % 2 === 1)]
+
+    return (
+        <section className="fancy">
+            <div className="fancy-title"><span>FANCY</span></div>
+            <div className="fancy-tabs">
+                {(['ALL', ...FANCY_GROUPS] as const).map((t) => (
+                    <button key={t} type="button" className={tab === t ? 'active' : ''} aria-pressed={tab === t} onClick={() => setTab(t)}>
+                        {t}
+                    </button>
+                ))}
+            </div>
+            <div className="fancy-groups">
+                {columns.map((column, i) => (
+                    <div key={i}>
+                        {column.map((g) => {
+                            const oddEven = g.name === 'ODD/EVEN'
+                            return (
+                                <div key={g.name} className="fancy-group">
+                                    <MarketTitle info="Yes: the runs are scored. No: they are not.">{g.name}</MarketTitle>
+                                    <div className="fancy-row fancy-head">
+                                        <span className="fancy-name" />
+                                        <div className="fancy-odds">
+                                            <b>{oddEven ? 'Odd' : 'No'}</b>
+                                            <b>{oddEven ? 'Even' : 'Yes'}</b>
+                                        </div>
+                                    </div>
+                                    {g.lines.map((l) => <FancyRow key={l.id} line={l} oddEven={oddEven} onPick={onPick} />)}
+                                </div>
+                            )
+                        })}
                     </div>
                 ))}
             </div>
-
-            {/* Bottom banner matching Screenshot 3 & 4 */}
-            <div className="market-footer-banner">
-                THE HIGHEST ODDS ALLOWED IN OUR EXCHANGE
-            </div>
-        </section>
-    )
-}
-
-/* ---------------- BOOKMAKER ---------------- */
-export function Bookmaker({
-    market,
-    positions,
-    canBet,
-    onPick,
-    preview,
-    isMini = false,
-}: MarketProps & { market: BookmakerMarket; isMini?: boolean }) {
-    const names = market.runners.map((r) => r.name)
-    const isSuspended = market.status && market.status !== 'OPEN'
-
-    return (
-        <section className={`market-box bm-box ${isMini ? 'mini-bm-box' : ''}`}>
-            <div className="market-header">
-                <span className="market-header-title">{isMini ? 'MINI BOOKMAKER' : 'BOOKMAKER'}</span>
-                <span className="market-info-circle">i</span>
-            </div>
-
-            <div className="market-sub-head">
-                <div className="market-limits">
-                    Min: {fmtAmount(isMini ? 100 : market.min || 100)} Max: {fmtAmount(isMini ? 200000 : market.max || 500000)}
-                </div>
-                <div className="market-head-cols bm-cols">
-                    <span className="bm-head-back">BACK</span>
-                    <span className="bm-head-lay">LAY</span>
-                </div>
-            </div>
-
-            <div className="market-body">
-                {market.runners.map((r) => {
-                    const suspendedRow = isSuspended || r.back <= 0
-                    return (
-                        <div className="market-runner-row" key={r.name}>
-                            <div className="market-runner-info">
-                                <span className="runner-name">{r.name}</span>
-                                <Position runner={r.name} positions={positions} preview={preview} marketId={market.id} />
-                            </div>
-
-                            <div className="bm-price-cols">
-                                <button
-                                    type="button"
-                                    className="bm-btn back"
-                                    disabled={!canBet || suspendedRow}
-                                    onClick={() => r.back > 0 && onPick(pick('bookmaker', market, r.name, names, 'back', r.back))}
-                                >
-                                    <b>{r.back > 0 ? r.back : '-'}</b>
-                                    <small>{r.back > 0 ? (isMini ? '200k' : '500k') : '0.0'}</small>
-                                </button>
-                                <button
-                                    type="button"
-                                    className="bm-btn lay"
-                                    disabled={!canBet || suspendedRow}
-                                    onClick={() => r.lay > 0 && onPick(pick('bookmaker', market, r.name, names, 'lay', r.lay))}
-                                >
-                                    <b>{r.lay > 0 ? r.lay : '-'}</b>
-                                    <small>{r.lay > 0 ? (isMini ? '200k' : '500k') : '0.0'}</small>
-                                </button>
-
-                                {suspendedRow && <div className="bm-row-suspended">SUSPENDED</div>}
-                            </div>
-                        </div>
-                    )
-                })}
-            </div>
-
-            {/* Live Ticker banner directly under Mini Bookmaker matching screenshot 4 */}
-            {isMini && (
-                <div className="marquee-banner">
-                    <span className="marquee-text">
-                        India W v Zimbabwe W : Match Bets Started 🏏 &nbsp;&nbsp;|&nbsp;&nbsp; Advance Match Bets Started ⚡
-                    </span>
-                </div>
-            )}
-        </section>
-    )
-}
-
-/* ---------------- FANCY / SESSION MARKETS ---------------- */
-interface FancyLine {
-    id: string
-    name: string
-    type: string
-    status: string
-    min: number
-    max: number
-    no: { value: number | string; rate: number | string }
-    yes: { value: number | string; rate: number | string }
-}
-
-const FANCY_TABS = [
-    'ALL',
-    'SESSIONS',
-    'W/P MARKET',
-    'ODD/EVEN',
-    'XTRA MARKET',
-    'METER',
-    'KHADDA',
-    'OVER',
-]
-
-export function FancyMarkets({
-    fancy,
-    canBet,
-    onPick,
-}: {
-    fancy: FancyLine[]
-    canBet: boolean
-    onPick: (sel: Selection) => void
-}) {
-    const [activeTab, setActiveTab] = useState('ALL')
-
-    // If no fancy lines from API, provide realistic session demo lines to match screenshot 4
-    const lines: FancyLine[] = fancy && fancy.length > 0 ? fancy : [
-        {
-            id: 'f-1',
-            name: '25 Over Runs AUS',
-            type: 'session',
-            status: 'OPEN',
-            min: 100,
-            max: 300000,
-            no: { value: 78, rate: 100 },
-            yes: { value: 79, rate: 100 },
-        },
-        {
-            id: 'f-2',
-            name: '1st Innings Runs AUS',
-            type: 'session',
-            status: 'OPEN',
-            min: 100,
-            max: 500000,
-            no: { value: 340, rate: 100 },
-            yes: { value: 343, rate: 100 },
-        },
-        {
-            id: 'f-3',
-            name: '23 Over Runs AUS',
-            type: 'session',
-            status: 'BALL_RUNNING',
-            min: 100,
-            max: 250000,
-            no: { value: 73, rate: 100 },
-            yes: { value: 73, rate: 100 },
-        },
-        {
-            id: 'wp-1',
-            name: 'Fall of 3rd wkt Runs AUS',
-            type: 'wp',
-            status: 'BALL_RUNNING',
-            min: 100,
-            max: 25000,
-            no: { value: 103, rate: 110 },
-            yes: { value: 103, rate: 90 },
-        },
-        {
-            id: 'wp-2',
-            name: 'M Renshaw Runs (N)',
-            type: 'wp',
-            status: 'BALL_RUNNING',
-            min: 100,
-            max: 25000,
-            no: { value: 52, rate: 110 },
-            yes: { value: 52, rate: 90 },
-        },
-        {
-            id: 'wp-3',
-            name: 'C Green Runs',
-            type: 'wp',
-            status: 'BALL_RUNNING',
-            min: 100,
-            max: 25000,
-            no: { value: 40, rate: 110 },
-            yes: { value: 40, rate: 90 },
-        },
-    ]
-
-    const sessionLines = lines.filter((l) => l.type === 'session' || l.name.includes('Over Runs') || l.name.includes('Innings'))
-    const wpLines = lines.filter((l) => l.type === 'wp' || l.name.includes('wkt') || l.name.includes('Runs'))
-
-    const handlePick = (line: FancyLine, side: Side, rateVal: number) => {
-        onPick({
-            marketType: 'bookmaker',
-            marketId: line.id,
-            runner: `${line.name} (${side === 'back' ? 'Yes' : 'No'})`,
-            runners: [`${line.name} (Yes)`, `${line.name} (No)`],
-            side,
-            rate: rateVal,
-            min: line.min || 100,
-            max: line.max || 50000,
-        })
-    }
-
-    return (
-        <section className="market-box fancy-container">
-            {/* Top gold badge and category tabs */}
-            <div className="fancy-tabs-bar">
-                <span className="fancy-gold-badge">FANCY</span>
-                <div className="fancy-nav-scroll">
-                    {FANCY_TABS.map((t) => (
-                        <button
-                            key={t}
-                            type="button"
-                            className={`fancy-tab-btn ${activeTab === t ? 'active' : ''}`}
-                            onClick={() => setActiveTab(t)}
-                        >
-                            {t}
-                        </button>
-                    ))}
-                </div>
-            </div>
-
-            {/* Two Column Grid: sessions | w/p market */}
-            <div className="fancy-two-col-grid">
-                {/* Left Column: sessions */}
-                <div className="fancy-col">
-                    <div className="fancy-col-head">
-                        <span>sessions</span>
-                        <span className="market-info-circle">i</span>
-                    </div>
-
-                    <div className="fancy-table-header">
-                        <span className="fth-game" />
-                        <span className="fth-no">No</span>
-                        <span className="fth-yes">Yes</span>
-                    </div>
-
-                    <div className="fancy-table-body">
-                        {sessionLines.map((line) => {
-                            const isBallRunning = line.status === 'BALL_RUNNING'
-                            const noVal = typeof line.no.value === 'number' ? line.no.value : 0
-                            const yesVal = typeof line.yes.value === 'number' ? line.yes.value : 0
-
-                            return (
-                                <div className="fancy-row" key={line.id}>
-                                    <div className="fancy-row-name">
-                                        <span>{line.name}</span>
-                                    </div>
-
-                                    <div className="fancy-row-prices">
-                                        <button
-                                            type="button"
-                                            className="fancy-btn fancy-no"
-                                            disabled={!canBet || isBallRunning}
-                                            onClick={() => handlePick(line, 'lay', noVal)}
-                                        >
-                                            <span className="f-val">{line.no.value}</span>
-                                            <span className="f-rate">{line.no.rate}</span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="fancy-btn fancy-yes"
-                                            disabled={!canBet || isBallRunning}
-                                            onClick={() => handlePick(line, 'back', yesVal)}
-                                        >
-                                            <span className="f-val">{line.yes.value}</span>
-                                            <span className="f-rate">{line.yes.rate}</span>
-                                        </button>
-
-                                        {isBallRunning && (
-                                            <div className="ball-running-overlay">BALL RUNNING</div>
-                                        )}
-                                    </div>
-
-                                    <div className="fancy-limits-text">
-                                        <span>Min: {line.min}</span>
-                                        <span>Max: {fmtAmount(line.max)}</span>
-                                    </div>
-                                </div>
-                            )
-                        })}
-                    </div>
-                </div>
-
-                {/* Right Column: w/p market */}
-                <div className="fancy-col">
-                    <div className="fancy-col-head">
-                        <span>w/p market</span>
-                        <span className="market-info-circle">i</span>
-                    </div>
-
-                    <div className="fancy-table-header">
-                        <span className="fth-game" />
-                        <span className="fth-no">No</span>
-                        <span className="fth-yes">Yes</span>
-                    </div>
-
-                    <div className="fancy-table-body">
-                        {wpLines.map((line) => {
-                            const isBallRunning = line.status === 'BALL_RUNNING'
-                            const noVal = typeof line.no.value === 'number' ? line.no.value : 0
-                            const yesVal = typeof line.yes.value === 'number' ? line.yes.value : 0
-
-                            return (
-                                <div className="fancy-row" key={line.id}>
-                                    <div className="fancy-row-name">
-                                        <span>{line.name}</span>
-                                    </div>
-
-                                    <div className="fancy-row-prices">
-                                        <button
-                                            type="button"
-                                            className="fancy-btn fancy-no"
-                                            disabled={!canBet || isBallRunning}
-                                            onClick={() => handlePick(line, 'lay', noVal)}
-                                        >
-                                            <span className="f-val">{line.no.value}</span>
-                                            <span className="f-rate">{line.no.rate}</span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="fancy-btn fancy-yes"
-                                            disabled={!canBet || isBallRunning}
-                                            onClick={() => handlePick(line, 'back', yesVal)}
-                                        >
-                                            <span className="f-val">{line.yes.value}</span>
-                                            <span className="f-rate">{line.yes.rate}</span>
-                                        </button>
-
-                                        {isBallRunning && (
-                                            <div className="ball-running-overlay">BALL RUNNING</div>
-                                        )}
-                                    </div>
-
-                                    <div className="fancy-limits-text">
-                                        <span>Min: {line.min}</span>
-                                        <span>Max: {fmtAmount(line.max)}</span>
-                                    </div>
-                                </div>
-                            )
-                        })}
-                    </div>
-                </div>
-            </div>
+            {!groups.length && <p className="no-records">No real-time records found</p>}
         </section>
     )
 }

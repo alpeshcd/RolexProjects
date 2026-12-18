@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-// Fetches now and then every `intervalMs` while the tab is visible. A slow
-// response never overlaps the next request. Changing `key` starts over.
+// Fetches now, then every `intervalMs` while the tab is visible, and at once when
+// a hidden tab comes back. A slow response never overlaps the next request.
+// Changing `key` starts over.
 export function usePolling<T>(fetcher: () => Promise<T>, intervalMs: number, key: unknown = null) {
     const [data, setData] = useState<T | null>(null)
     const [error, setError] = useState<string | null>(null)
@@ -14,6 +15,9 @@ export function usePolling<T>(fetcher: () => Promise<T>, intervalMs: number, key
     useEffect(() => {
         let cancelled = false
         let timer: number | undefined
+        // The first fetch runs even in a background tab, so it isn't left empty
+        let started = false
+        let busy = false
         // A new key is a different thing to show; reload() keeps the old data on screen
         if (lastKey.current !== key) {
             lastKey.current = key
@@ -23,10 +27,10 @@ export function usePolling<T>(fetcher: () => Promise<T>, intervalMs: number, key
         }
 
         const run = async () => {
-            if (document.hidden) {
-                timer = window.setTimeout(run, intervalMs)
-                return
-            }
+            if (busy || (document.hidden && started)) return
+            started = true
+            busy = true
+            window.clearTimeout(timer)
             try {
                 const result = await fetcherRef.current()
                 if (cancelled) return
@@ -36,15 +40,21 @@ export function usePolling<T>(fetcher: () => Promise<T>, intervalMs: number, key
                 if (cancelled) return
                 setError(e instanceof Error ? e.message : 'Something went wrong')
             } finally {
+                busy = false
                 if (!cancelled) {
                     setLoading(false)
                     timer = window.setTimeout(run, intervalMs)
                 }
             }
         }
+        const onVisible = () => {
+            if (!document.hidden) run()
+        }
         run()
+        document.addEventListener('visibilitychange', onVisible)
         return () => {
             cancelled = true
+            document.removeEventListener('visibilitychange', onVisible)
             window.clearTimeout(timer)
         }
     }, [intervalMs, key, tick])

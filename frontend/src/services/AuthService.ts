@@ -185,7 +185,12 @@ export async function apiUpdateStaffStatus(
 
 export async function apiUpdateUserBalance(
     userId: number | string,
-    data: { amount: number; operation: 'deposit' | 'withdraw' }
+    data: {
+        amount: number
+        operation: 'deposit' | 'withdraw'
+        utr_number?: string
+        remark?: string
+    }
 ): Promise<User> {
     const response = await AxiosBase.put<User>(`/api/v1/users/${userId}/balance`, data)
     return response.data

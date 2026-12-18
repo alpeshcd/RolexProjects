@@ -43,7 +43,7 @@ function RunRateChart({ series, maxOvers }: { series: number[]; maxOvers: number
 }
 
 function CricketBoard({ score }: { score: CricketScore }) {
-    const [showChart, setShowChart] = useState(true)
+    const [showChart, setShowChart] = useState(false)
     // Left is the side that batted first
     const firstBatting = score.innings === 1
     const left = firstBatting ? score.batting : score.bowling

@@ -37,6 +37,7 @@ import {
     apiRejectWithdrawal,
     apiCancelWithdrawal,
 } from '@/services/WithdrawalsService'
+import ManualTransactionModal from '../components/ManualTransactionModal'
 import type { Withdrawal } from '@/@types/withdrawal'
 import { MdAccountBalance, MdPayments } from 'react-icons/md'
 
@@ -94,6 +95,7 @@ const WithdrawView = () => {
 
     const [selectedDetailWithdrawal, setSelectedDetailWithdrawal] = useState<Withdrawal | null>(null)
     const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false)
+    const [isManualOpen, setIsManualOpen] = useState<boolean>(false)
     const [newUsername, setNewUsername] = useState<string>('')
     const [newSite, setNewSite] = useState<string>('Mastan365')
     const [newAmount, setNewAmount] = useState<string>('')
@@ -373,6 +375,9 @@ const WithdrawView = () => {
                         onClick={() => setIsCreateModalOpen(true)}
                     >
                         New Withdrawal
+                    </Button>
+                    <Button icon={<PlusOutlined />} onClick={() => setIsManualOpen(true)}>
+                        Manual Withdrawal
                     </Button>
                     <Button
                         icon={<ReloadOutlined className={loadingWithdrawals ? 'animate-spin' : ''} />}
@@ -1067,6 +1072,13 @@ const WithdrawView = () => {
                     </div>
                 )}
             </Modal>
+
+            <ManualTransactionModal
+                open={isManualOpen}
+                type="withdraw"
+                onClose={() => setIsManualOpen(false)}
+                onSuccess={fetchWithdrawals}
+            />
 
             {/* CREATE WITHDRAWAL MODAL */}
             <Modal

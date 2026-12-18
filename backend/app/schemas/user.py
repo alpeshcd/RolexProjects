@@ -32,8 +32,10 @@ class ClientCreateRequest(BaseModel):
     balance: Optional[float] = 0.0
 
 class UserUpdateBalance(BaseModel):
-    amount: float = Field(gt=0)
+    amount: float = Field(ge=0.01, allow_inf_nan=False)
     operation: Literal["deposit", "withdraw"] = "deposit"
+    utr_number: Optional[str] = Field(default=None, max_length=50)
+    remark: Optional[str] = Field(default=None, max_length=200)
 
 class UserStatusUpdate(BaseModel):
     is_active: bool

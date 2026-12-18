@@ -1,43 +1,24 @@
-import { useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
+import { fmtSlashDate } from '../lib/format'
+import { sportIcon } from '../lib/nav'
 import type { ExchangeEvent } from '../types'
+import Icon from './icons'
 
-interface Props {
-    events: ExchangeEvent[]
-}
+const MAX_CARDS = 15
 
-export default function MatchTicker({ events }: Props) {
-    const navigate = useNavigate()
-
-    if (!events || events.length === 0) return null
-
-    // Pick live and upcoming featured events
-    const featured = events.slice(0, 15)
-
+export default function MatchTicker({ events, className = '' }: { events: ExchangeEvent[]; className?: string }) {
+    if (!events.length) return null
     return (
-        <div className="match-ticker-container" aria-label="Live & Featured Matches">
-            <div className="match-ticker-scroll">
-                {featured.map((ev) => {
-                    const dateObj = new Date(ev.open_date)
-                    const dateFormatted = `${dateObj.getDate().toString().padStart(2, '0')}/${(dateObj.getMonth() + 1).toString().padStart(2, '0')}/${dateObj.getFullYear()} ${dateObj.getHours().toString().padStart(2, '0')}:${dateObj.getMinutes().toString().padStart(2, '0')}`
-
-                    const sportIcon = ev.sport_id === 1 ? '⚽' : ev.sport_id === 2 ? '🎾' : '🏏'
-
-                    return (
-                        <div
-                            key={ev.event_id}
-                            className="ticker-card"
-                            onClick={() => navigate(`/event/${ev.event_id}`)}
-                            title={`${ev.name} - ${dateFormatted}`}
-                        >
-                            <span className="ticker-icon">{sportIcon}</span>
-                            <div className="ticker-info">
-                                <span className="ticker-name">{ev.name}</span>
-                                <span className="ticker-date">{dateFormatted}</span>
-                            </div>
-                        </div>
-                    )
-                })}
-            </div>
+        <div className={`ticker ${className}`} aria-label="Featured matches">
+            {events.slice(0, MAX_CARDS).map((ev) => (
+                <Link key={ev.event_id} to={`/event/${ev.event_id}`} className="ticker-card">
+                    <Icon name={sportIcon(ev.sport_id)} size={18} />
+                    <span className="ticker-info">
+                        <b className="ticker-name">{ev.name.replace(/ v /i, ' V ')}</b>
+                        <b className="ticker-date">{fmtSlashDate(ev.open_date)}</b>
+                    </span>
+                </Link>
+            ))}
         </div>
     )
 }

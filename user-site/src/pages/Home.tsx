@@ -1,129 +1,75 @@
-import { useState, useMemo } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { usePageTitle, useLayout } from '../components/Layout'
+import { Fragment, useMemo, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import HomeCasino from '../components/HomeCasino'
+import Icon from '../components/icons'
+import { useLayout, usePageTitle } from '../components/Layout'
 import MatchTicker from '../components/MatchTicker'
 import { api } from '../lib/api'
 import { fmtEventDate, fmtPrice } from '../lib/format'
+import { SPORTS, SPORTS_BOOK_ID, sportIcon, sportPath } from '../lib/nav'
+import { useIsMobile } from '../lib/useIsMobile'
 import { usePolling } from '../lib/usePolling'
 import type { ExchangeEvent, PriceSize } from '../types'
 
-// Sub tabs matching Screenshot 1
-const SUB_TABS = [
-    { id: 'inplay', label: 'INPLAY' },
-    { id: 4, label: 'CRICKET' },
-    { id: 1, label: 'FOOTBALL' },
-    { id: 2, label: 'TENNIS' },
-    { id: 'fantasy', label: 'FANTASY 11' },
-    { id: 'cockfight', label: 'COCK FIGHT' },
-    { id: 'casino', label: 'CASINO' },
-    { id: 7, label: 'HORSE RACING' },
-    { id: 4339, label: 'GREYHOUND RACING' },
-    { id: 'other', label: 'OTHER' },
-    { id: 99991, label: 'BINARY' },
-    { id: 99994, label: 'KABADDI' },
-    { id: 2378961, label: 'POLITICS' },
-    { id: 7522, label: 'BASKETBALL' },
-    { id: 7511, label: 'BASEBALL' },
-    { id: 'tabletennis', label: 'TABLE TENNIS' },
-]
+const ODDS_REFRESH_MS = 3000
+const PINS_KEY = 'pinned-matches'
 
-function OddsCell({
-    side,
-    ps,
-    eventId,
-}: {
-    side: 'back' | 'lay'
-    ps: PriceSize | null | undefined
-    eventId: number
-}) {
-    const navigate = useNavigate()
-    const hasOdds = ps && ps.price > 0
+function readPins(): number[] {
+    try {
+        const saved: unknown = JSON.parse(localStorage.getItem(PINS_KEY) ?? '[]')
+        return Array.isArray(saved) ? saved.filter((n): n is number => typeof n === 'number') : []
+    } catch {
+        return []
+    }
+}
 
+const isVirtual = (e: ExchangeEvent) => /SRL|T10/.test(`${e.name} ${e.competition}`)
+
+function OddsCell({ side, ps, eventId }: { side: 'back' | 'lay'; ps: PriceSize | null | undefined; eventId: number }) {
     return (
-        <span
-            className={`ev-cell ${side} ${hasOdds ? 'clickable' : 'empty'}`}
-            onClick={(e) => {
-                e.stopPropagation()
-                navigate(`/event/${eventId}`)
-            }}
-        >
-            {hasOdds ? fmtPrice(ps.price) : '-'}
-        </span>
+        <Link to={`/event/${eventId}`} className={`odd ${side}`} tabIndex={-1}>
+            {ps && ps.price > 0 ? fmtPrice(ps.price) : '-'}
+        </Link>
     )
 }
 
-function EventRow({ event }: { event: ExchangeEvent }) {
-    const navigate = useNavigate()
-    const { badges } = event
-
-    // Sport / event icon
-    const isSRL = event.name.includes('SRL') || event.competition.includes('SRL')
-    const isT10 = event.name.includes('T10') || event.name.includes('WWE') || event.name.includes('VS')
-    let sportIcon = '🏏'
-    if (event.sport_id === 1) sportIcon = '⚽'
-    else if (event.sport_id === 2) sportIcon = '🎾'
-    else if (isSRL) sportIcon = '🎮'
-    else if (isT10) sportIcon = '🥊'
-
+function EventRow({ event, pinned, onPin, showSport }: { event: ExchangeEvent; pinned: boolean; onPin: () => void; showSport: boolean }) {
+    const { badges, event_id: id } = event
     return (
-        <div className="ev-row" onClick={() => navigate(`/event/${event.event_id}`)}>
-            {/* Left game column */}
-            <div className="ev-info">
-                <span className="ev-sport-icon">{sportIcon}</span>
-                <Link
-                    to={`/event/${event.event_id}`}
-                    className="ev-name"
-                    onClick={(e) => e.stopPropagation()}
-                >
-                    {event.name}
+        <div className="ev-row">
+            <div className="ev-game">
+                {showSport && <Icon name={sportIcon(event.sport_id)} size={15} className="ev-sport" />}
+                <Link to={`/event/${id}`} className="ev-name">
+                    <b>{event.name}</b>
+                    <span className="ev-slash"> / </span>
+                    <span className="ev-date">{fmtEventDate(event.open_date)}</span>
                 </Link>
-                <span className="ev-date"> / {fmtEventDate(event.open_date)}</span>
-
-                {/* Status Badges on right side of game cell */}
                 <span className="ev-icons">
-                    {event.inplay && <span className="live-dot" title="In Play (Live)" />}
-                    {badges.tv && (
-                        <span className="ev-icon ev-icon-tv" title="Live Video Available">
-                            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
-                                <path d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z" />
-                            </svg>
-                        </span>
-                    )}
-                    {badges.fancy && (
-                        <span className="ev-badge-text badge-f" title="Fancy Market Open">
-                            F
-                        </span>
-                    )}
-                    {badges.bookmaker && (
-                        <span className="ev-badge-text badge-bm" title="Bookmaker Available">
-                            BM
-                        </span>
-                    )}
-                    {isSRL && (
-                        <span className="ev-badge-text badge-game" title="Simulated Reality">
-                            🎮
-                        </span>
-                    )}
-                    <span className="ev-pin-icon" title="Pin to top">
-                        📌
-                    </span>
+                    {event.inplay && <span className="live-dot" title="In play" />}
+                    {badges.tv && <Icon name="tv" size={15} />}
+                    {badges.fancy && <b className="ev-f" title="Fancy">f</b>}
+                    {badges.bookmaker && <b className="ev-bm" title="Bookmaker">BM</b>}
+                    {badges.premium && <b className="ev-p" title="Premium">P</b>}
+                    {isVirtual(event) && <Icon name="game" size={16} />}
+                    <button
+                        type="button"
+                        className={`ev-pin ${pinned ? 'on' : ''}`}
+                        onClick={onPin}
+                        aria-pressed={pinned}
+                        aria-label={`${pinned ? 'Unpin' : 'Pin'} ${event.name}`}
+                    >
+                        <Icon name="pin" size={14} />
+                    </button>
                 </span>
             </div>
-
-            {/* 6 Odds Columns: 1 Back, 1 Lay, X Back, X Lay, 2 Back, 2 Lay */}
+            <div className="ev-cols m-only"><b>1</b><b>X</b><b>2</b></div>
             <div className="ev-odds">
-                <span className="ev-pair">
-                    <OddsCell side="back" ps={event.odds[0]?.back} eventId={event.event_id} />
-                    <OddsCell side="lay" ps={event.odds[0]?.lay} eventId={event.event_id} />
-                </span>
-                <span className="ev-pair">
-                    <OddsCell side="back" ps={event.odds[1]?.back} eventId={event.event_id} />
-                    <OddsCell side="lay" ps={event.odds[1]?.lay} eventId={event.event_id} />
-                </span>
-                <span className="ev-pair">
-                    <OddsCell side="back" ps={event.odds[2]?.back} eventId={event.event_id} />
-                    <OddsCell side="lay" ps={event.odds[2]?.lay} eventId={event.event_id} />
-                </span>
+                {[0, 1, 2].map((i) => (
+                    <Fragment key={i}>
+                        <OddsCell side="back" ps={event.odds[i]?.back} eventId={id} />
+                        <OddsCell side="lay" ps={event.odds[i]?.lay} eventId={id} />
+                    </Fragment>
+                ))}
             </div>
         </div>
     )
@@ -132,145 +78,122 @@ function EventRow({ event }: { event: ExchangeEvent }) {
 export default function Home() {
     const params = useParams()
     const [searchParams] = useSearchParams()
-    const { selectedCompetition } = useLayout()
-    const routeSportId = Number(params.sportId) || undefined
-    const compParam = searchParams.get('competition') || selectedCompetition
+    const { events: tickerEvents, guardSport } = useLayout()
+    const mobile = useIsMobile()
+    // The address is the only record of the open sport, so menus, tabs and the
+    // back button always agree with the list
+    const sportId = Number(params.sportId) || undefined
+    const competition = searchParams.get('competition')
 
-    const [activeTab, setActiveTab] = useState<string | number>(routeSportId || 'inplay')
-    const [filterLive, setFilterLive] = useState(false)
-    const [filterVirtual, setFilterVirtual] = useState(false)
-    const [filterPremium, setFilterPremium] = useState(false)
-    const [viewBy, setViewBy] = useState<'TIME' | 'COMPETITION'>('TIME')
+    const [live, setLive] = useState(false)
+    const [virtual, setVirtual] = useState(false)
+    const [premium, setPremium] = useState(false)
+    const [viewBy, setViewBy] = useState<'TIME' | 'COMPETITIONS'>('TIME')
+    const [pins, setPins] = useState(readPins)
 
-    const effectiveSportId =
-        typeof activeTab === 'number'
-            ? activeTab
-            : routeSportId
-            ? routeSportId
-            : undefined
+    const inplay = !sportId
+    // A phone lists one in-play sport at a time, picked in the icon tabs
+    const inplaySport = inplay && mobile ? Number(searchParams.get('sport')) || 4 : undefined
+    const { data, error, loading } = usePolling(
+        () => api.events({ sport_id: sportId, inplay }),
+        ODDS_REFRESH_MS,
+        sportId ?? 'inplay',
+    )
+    const sportName = sportId === SPORTS_BOOK_ID ? 'Sports Book' : SPORTS.find((s) => s.id === sportId)?.name
+    usePageTitle(sportName ?? 'In-Play')
 
-    const inplayOnly = activeTab === 'inplay' || filterLive
+    const togglePin = (id: number) => {
+        const next = pins.includes(id) ? pins.filter((p) => p !== id) : [...pins, id]
+        setPins(next)
+        try {
+            localStorage.setItem(PINS_KEY, JSON.stringify(next))
+        } catch {
+            // Storage blocked: the pin lasts until the page is closed
+        }
+    }
 
-    const { data: allEvents, error, loading } = usePolling(
-        () => api.events({ sport_id: effectiveSportId, inplay: inplayOnly }),
-        3000,
-        `${effectiveSportId}|${inplayOnly}`,
+    const events = useMemo(() => {
+        const list = (data ?? []).filter(
+            (e) =>
+                (!inplaySport || e.sport_id === inplaySport) &&
+                (!competition || e.competition === competition) &&
+                (!live || e.inplay) &&
+                (!virtual || isVirtual(e)) &&
+                (!premium || e.badges.premium),
+        )
+        const pinRank = (e: ExchangeEvent) => (pins.includes(e.event_id) ? 0 : 1)
+        return list.sort(
+            (a, b) =>
+                (viewBy === 'COMPETITIONS' ? a.competition.localeCompare(b.competition) : pinRank(a) - pinRank(b)) ||
+                Date.parse(a.open_date) - Date.parse(b.open_date),
+        )
+    }, [data, inplaySport, competition, live, virtual, premium, viewBy, pins])
+
+    const sportTab = (s: (typeof SPORTS)[number]) => (
+        <Link key={s.id} to={sportPath(s.id)} onClick={guardSport(s.id)}>{s.name}</Link>
+    )
+    const pill = (label: string, on: boolean, set: (v: boolean) => void) => (
+        <button type="button" className={`pill ${on ? 'on' : ''}`} onClick={() => set(!on)} aria-pressed={on}>
+            {on ? '✓' : '-'} {label}
+        </button>
     )
 
-    const { data: sports } = usePolling(api.sports, 60000)
-    const sportName = sports?.find((s) => s.id === routeSportId)?.name
-    usePageTitle(sportName || 'Exchange Matches')
-
-    // Filter events by competition or search
-    const filteredEvents = useMemo(() => {
-        let list = allEvents ?? []
-        if (compParam) {
-            list = list.filter((e) =>
-                e.competition.toLowerCase().includes(compParam.toLowerCase()) ||
-                compParam.toLowerCase().includes(e.competition.toLowerCase())
-            )
-        }
-        if (filterVirtual) {
-            list = list.filter((e) => e.name.includes('SRL') || e.competition.includes('SRL'))
-        }
-        if (filterPremium) {
-            list = list.filter((e) => e.badges.premium)
-        }
-        return list
-    }, [allEvents, compParam, filterVirtual, filterPremium])
-
     return (
-        <div className="home-page">
-            {/* Top Match Ticker Horizontal Carousel */}
-            <MatchTicker events={allEvents ?? []} />
+        <div className="home">
+            <MatchTicker events={tickerEvents} className="d-only" />
 
-            {/* Sub-Navigation Bar matching Screenshot 1 & 2 */}
-            <div className="sub-nav-bar">
-                <div className="sub-nav-tabs">
-                    {SUB_TABS.map((tab) => (
-                        <button
-                            key={tab.id}
-                            type="button"
-                            className={`sub-tab-btn ${activeTab === tab.id ? 'active' : ''}`}
-                            onClick={() => setActiveTab(tab.id)}
-                        >
-                            {tab.label}
-                        </button>
-                    ))}
-                </div>
+            <nav className="sub-tabs d-only" aria-label="Sports">
+                {inplay ? (
+                    <>
+                        <Link to="/home" className="active">INPLAY</Link>
+                        {SPORTS.slice(0, 5).map(sportTab)}
+                        <Link to="/casino">Casino</Link>
+                        {SPORTS.slice(5).map(sportTab)}
+                    </>
+                ) : (
+                    <Link to={sportPath(sportId)} className="active">{sportName ?? 'Sport'}</Link>
+                )}
+            </nav>
 
-                {/* Right controls: -LIVE, -VIRTUAL, -PREMIUM, View by: TIME */}
-                <div className="sub-nav-controls">
-                    <button
-                        type="button"
-                        className={`filter-pill-btn ${filterLive ? 'active' : ''}`}
-                        onClick={() => setFilterLive((f) => !f)}
-                    >
-                        -LIVE
-                    </button>
-                    <button
-                        type="button"
-                        className={`filter-pill-btn ${filterVirtual ? 'active' : ''}`}
-                        onClick={() => setFilterVirtual((f) => !f)}
-                    >
-                        -VIRTUAL
-                    </button>
-                    <button
-                        type="button"
-                        className={`filter-pill-btn ${filterPremium ? 'active' : ''}`}
-                        onClick={() => setFilterPremium((f) => !f)}
-                    >
-                        -PREMIUM
-                    </button>
-                    <div className="view-by-dropdown">
-                        <span>View by:</span>
-                        <select
-                            value={viewBy}
-                            onChange={(e) => setViewBy(e.target.value as 'TIME' | 'COMPETITION')}
-                        >
-                            <option value="TIME">TIME</option>
-                            <option value="COMPETITION">COMPETITION</option>
-                        </select>
-                    </div>
-                </div>
+            <div className="filters">
+                {pill('LIVE', live, setLive)}
+                {pill('VIRTUAL', virtual, setVirtual)}
+                {pill('PREMIUM', premium, setPremium)}
+                <label>
+                    <b>View by:</b>
+                    <select value={viewBy} onChange={(e) => setViewBy(e.target.value as typeof viewBy)}>
+                        <option value="COMPETITIONS">Competitions</option>
+                        <option value="TIME">TIME</option>
+                    </select>
+                </label>
             </div>
 
-            {/* Active tournament filter notice if applied from sidebar */}
-            {compParam && (
-                <div className="filter-notice">
-                    <span>Filtered by tournament: <b>{compParam}</b></span>
-                    <button
-                        type="button"
-                        onClick={() => window.location.href = routeSportId ? `/sport/${routeSportId}` : '/home'}
-                    >
-                        Show All
-                    </button>
+            {competition && (
+                <div className="competition-bar">
+                    <b>{competition}</b>
+                    <Link to={sportId ? sportPath(sportId) : '/home'}>Show all</Link>
                 </div>
             )}
 
-            {/* Main Matches Table */}
-            <div className="ev-table-container">
-                <div className="ev-table-head">
-                    <span className="ev-head-game">Game</span>
-                    <span className="ev-head-odds">
-                        <span className="ev-head-col">1</span>
-                        <span className="ev-head-col">X</span>
-                        <span className="ev-head-col">2</span>
-                    </span>
-                </div>
-
-                <div className="ev-table-body">
-                    {filteredEvents.map((e) => (
-                        <EventRow key={e.event_id} event={e} />
-                    ))}
-
-                    {!filteredEvents.length && (
-                        <div className="ev-empty-state">
-                            {loading ? 'Loading live matches…' : error ? error : 'No matches available right now'}
-                        </div>
-                    )}
-                </div>
+            <div className="ev-head d-only">
+                <b>Game</b>
+                <span className="ev-cols"><b>1</b><b>X</b><b>2</b></span>
             </div>
+            <div className={`ev-list ${inplay ? 'boxed' : ''}`}>
+                {events.map((e, i) => (
+                    <Fragment key={e.event_id}>
+                        {viewBy === 'COMPETITIONS' && events[i - 1]?.competition !== e.competition && (
+                            <div className="competition-row">{e.competition}</div>
+                        )}
+                        <EventRow event={e} showSport={inplay} pinned={pins.includes(e.event_id)} onPin={() => togglePin(e.event_id)} />
+                    </Fragment>
+                ))}
+                {!events.length && (
+                    <p className="no-records">{loading ? 'Loading matches…' : error ?? 'No real-time records found'}</p>
+                )}
+            </div>
+
+            {inplay && <HomeCasino />}
         </div>
     )
 }

@@ -8,7 +8,9 @@ from app.core.database import get_db
 from app.core.security import get_password_hash
 from app.models.user import User
 from app.models.dashboard import DashboardStat
+from app.models.deposit import Deposit, UTREntry
 from app.models.statement import AccountStatement
+from app.models.withdrawal import Withdrawal
 from app.services.exchange.betting import user_exposure
 from app.api.deps import CLIENT_ROLE, get_current_user
 from app.schemas.user import UserDetail, UserCreate, ClientCreateRequest, UserUpdateBalance, UserStatusUpdate, StatsSummary
@@ -271,29 +273,90 @@ def update_user_balance(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Client not found")
 
     is_debit = bal.operation == "withdraw"
+    amount = round(bal.amount, 2)
+    utr = (bal.utr_number or "").strip()
+    remark = (bal.remark or "").strip()
+    domain = user.domain or "mastan99.com"
+    now = datetime.utcnow()
+    # Manual entries are settled on the spot, so they go straight in as Approved
+    entry = dict(
+        site=user.site or "Mastan99",
+        domain=domain,
+        username=user.username,
+        master=user.master or "MASTAN99M",
+        added_by=current_user.username,
+        amount=amount,
+        type="Manual",
+        status="Approved",
+        date=now,
+        approved_at=now,
+        created_at=now,
+    )
+    dash = db.query(DashboardStat).first()
+
     if is_debit:
-        if (user.balance or 0.0) - user_exposure(db, user) < bal.amount:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Insufficient balance (open bets hold part of it)")
-        user.balance = (user.balance or 0.0) - bal.amount
+        held = user_exposure(db, user)
+        free = (user.balance or 0.0) - held
+        if free < amount:
+            in_bets = f", ₹{held:,.2f} held by open bets" if held else ""
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Insufficient balance (Available: ₹{free:,.2f}{in_bets})",
+            )
+        user.balance = round((user.balance or 0.0) - amount, 2)
+        next_id = (db.query(func.max(Withdrawal.withdrawal_id)).scalar() or 17496012) + 1
+        db.add(Withdrawal(withdrawal_id=next_id, utr_number=utr or None, **entry))
+        if dash:
+            dash.approved_withdrawals = (dash.approved_withdrawals or 0.0) + amount
+            dash.approved_withdrawals_count = (dash.approved_withdrawals_count or 0) + 1
+            dash.total_withdrawals = (dash.total_withdrawals or 0.0) + amount
+            dash.total_withdrawals_count = (dash.total_withdrawals_count or 0) + 1
     else:
-        user.balance = (user.balance or 0.0) + bal.amount
+        if utr:
+            # The same bank payment must not be credited twice
+            used = db.query(Deposit).filter(
+                func.lower(Deposit.utr_number) == utr.lower(), Deposit.status != "Rejected"
+            ).first()
+            if used:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"UTR {utr} is already used in deposit #{used.deposit_id} ({used.username}, {used.status})",
+                )
+            utr_entry = db.query(UTREntry).filter(
+                func.lower(UTREntry.utr_number) == utr.lower(), UTREntry.status == "PENDING"
+            ).first()
+            if utr_entry:
+                utr_entry.status = "MATCHED"
+        user.balance = round((user.balance or 0.0) + amount, 2)
         user.deposit_count = (user.deposit_count or 0) + 1
+        next_id = (db.query(func.max(Deposit.deposit_id)).scalar() or 46055811) + 1
+        db.add(Deposit(deposit_id=next_id, utr_number=utr or f"MANUAL-{next_id}", **entry))
+        if dash:
+            dash.approved_deposits = (dash.approved_deposits or 0.0) + amount
+            dash.approved_deposits_count = (dash.approved_deposits_count or 0) + 1
+            dash.total_deposits = (dash.total_deposits or 0.0) + amount
+            dash.total_deposits_count = (dash.total_deposits_count or 0) + 1
+
+    description = f"Manual balance {'debit' if is_debit else 'credit'} by {current_user.username} [ID: {next_id}]"
+    if utr:
+        description += f" - Ref UTR: {utr}"
+    if remark:
+        description += f" - {remark}"
 
     # Keep the A/C statement in step with the balance
-    domain = user.domain or "mastan99.com"
     db.add(AccountStatement(
         site_user=f"{user.username} ({domain})",
         domain=domain,
         username=user.username,
-        date=datetime.utcnow(),
+        date=now,
         event_type="-",
-        amount=-bal.amount if is_debit else bal.amount,
-        total=-bal.amount if is_debit else bal.amount,
+        amount=-amount if is_debit else amount,
+        total=-amount if is_debit else amount,
         balance=user.balance,
         type="Withdraw" if is_debit else "Deposit",
         dc="Debit" if is_debit else "Credit",
-        description=f"Manual balance {'debit' if is_debit else 'credit'} by {current_user.username}",
-        created_at=datetime.utcnow(),
+        description=description,
+        created_at=now,
     ))
 
     db.commit()
