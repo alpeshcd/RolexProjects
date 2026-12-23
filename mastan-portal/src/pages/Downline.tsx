@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAccount, useAuth } from '../auth/AuthContext'
+import Icon from '../components/icons'
 import { usePageTitle, useToast } from '../components/Layout'
 import Modal from '../components/Modal'
 import { api } from '../lib/api'
@@ -276,10 +277,10 @@ export default function Downline() {
                                                 disabled={busyId === rowKey(r)}
                                                 title={r.is_active ? 'Lock user' : 'Unlock user'}
                                             >
-                                                {r.is_active ? '🔒' : '🔓'}
+                                                <Icon name={r.is_active ? 'lock' : 'unlock'} size={14} />
                                             </button>
                                             <button type="button" className="act" onClick={() => setPwdRow(r)} title="Change password">
-                                                🔑
+                                                <Icon name="key" size={14} />
                                             </button>
                                         </div>
                                     </td>

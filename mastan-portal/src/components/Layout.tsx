@@ -1,9 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { Outlet, useLocation } from 'react-router-dom'
+import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import { api as exchange } from '../lib/api'
+import { competitionPath, CRICKET_ID, featuredCompetition, menuSports } from '../lib/sports'
+import { usePolling } from '../lib/usePolling'
+import Footer from './Footer'
 import Header from './Header'
-import SportsSidebar from './SportsSidebar'
-import Ticker from './Ticker'
+import MatchTicker from './MatchTicker'
+import Sidebar from './Sidebar'
+import { SportBar, SportTabs } from './SportMenu'
 
 type ToastKind = 'success' | 'error'
 
@@ -44,14 +49,23 @@ export default function Layout() {
     const { portal } = useAuth()
     const { pathname } = useLocation()
     const desktop = useMediaQuery('(min-width: 900px)')
+    const wide = useMediaQuery('(min-width: 1280px)')
+    const { data } = usePolling(exchange.sports, 60000)
+    const sports = useMemo(() => menuSports(data ?? []), [data])
+    const { data: cricket } = usePolling(() => exchange.events({ sport_id: CRICKET_ID }), 60000)
+    const featured = useMemo(() => featuredCompetition(cricket ?? []), [cricket])
 
-    // The sports list is docked on the market pages (desktop) and a drawer
-    // elsewhere; the hamburger overrides that until the next navigation.
+    // The menu is docked on the market pages, and everywhere on a wide screen;
+    // otherwise it is a drawer. The hamburger overrides that until the next page.
     const marketsRoute = pathname === '/home' || pathname.startsWith('/sport/')
+    const docked = wide || (desktop && marketsRoute)
     const [sidebarPref, setSidebarPref] = useState<boolean | null>(null)
     useEffect(() => setSidebarPref(null), [pathname])
-    const sidebarOpen = sidebarPref ?? (marketsRoute && desktop)
-    const overlay = !desktop || !marketsRoute
+    const sidebarOpen = sidebarPref ?? docked
+    const closeDrawer = () => !docked && setSidebarPref(false)
+
+    // Match lists and the match page carry their own headings
+    const ownHeading = marketsRoute || pathname.startsWith('/event/')
 
     const [title, setTitle] = useState('')
     useEffect(() => {
@@ -69,22 +83,34 @@ export default function Layout() {
 
     return (
         <LayoutContext.Provider value={api}>
-            <Header onToggleSidebar={() => setSidebarPref(!sidebarOpen)} />
-            <div className="page-title">
-                <h1>{title}</h1>
-            </div>
-            <Ticker />
+            <header className="header">
+                <Header onToggleSidebar={() => setSidebarPref(!sidebarOpen)} />
+                <SportBar sports={sports} featured={featured} />
+                {marketsRoute && <MatchTicker events={cricket ?? []} className="m-only" />}
+                {featured && (
+                    <Link to={competitionPath(CRICKET_ID, featured)} className="red-banner m-only">
+                        <span>{featured}</span>
+                    </Link>
+                )}
+                {!pathname.startsWith('/event/') && <SportTabs sports={sports} icons={marketsRoute} />}
+            </header>
             <div className="shell">
                 {sidebarOpen && (
                     <>
-                        {overlay && <div className="backdrop" onClick={() => setSidebarPref(false)} />}
-                        <SportsSidebar overlay={overlay} onNavigate={() => overlay && setSidebarPref(false)} />
+                        {!docked && <div className="backdrop" onClick={closeDrawer} />}
+                        <Sidebar overlay={!docked} onNavigate={closeDrawer} />
                     </>
                 )}
                 <main className="content">
+                    {!ownHeading && (
+                        <div className="page-head">
+                            <h1>{title}</h1>
+                        </div>
+                    )}
                     <Outlet />
                 </main>
             </div>
+            <Footer />
             <div className="toasts" role="status" aria-live="polite">
                 {toasts.map((t) => (
                     <div key={t.id} className={`toast toast-${t.kind}`}>

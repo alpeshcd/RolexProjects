@@ -1,28 +1,31 @@
 import { Link, useLocation } from 'react-router-dom'
 import { usePageTitle } from '../components/Layout'
-import { EventSection } from '../components/odds'
+import { EventList } from '../components/odds'
 import { api } from '../lib/api'
 import { fmtAmount, fmtDateTime, fmtPrice } from '../lib/format'
 import { usePins } from '../lib/pins'
 import { usePolling } from '../lib/usePolling'
 import { PENDING_REPORTS } from '../menus'
 
+// Pinned matches mix sports: show the sport icon, sort by time only
+const NO_ORDER = new Map<number, number>()
+
 export function MultiMarket() {
     usePageTitle('Multi Market')
     const { pins } = usePins()
-    const { data } = usePolling(() => api.events({}), 2000)
+    const { data, loading } = usePolling(() => api.events({}), 2000)
     const events = (data ?? []).filter((e) => pins.includes(e.event_id))
 
     if (!pins.length) {
         return (
             <div className="empty-panel">
-                No markets pinned yet. Open a match and tap ☆ next to its name to follow it here.
+                No markets pinned yet. Tap the pin next to a match to follow it here.
                 <br />
                 <Link to="/home">Go to In-Play</Link>
             </div>
         )
     }
-    return <EventSection title="MULTI MARKET" events={events} />
+    return <EventList events={events} sportOrder={NO_ORDER} empty={loading ? 'Loading matches…' : undefined} />
 }
 
 export function UnsettledBets() {

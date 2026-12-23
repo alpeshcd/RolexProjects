@@ -102,6 +102,7 @@ export interface FancyLine {
     id: string
     name: string
     type: 'session' | 'oddeven'
+    category?: string | null
     status: MarketStatus
     no: { value: number; rate: number | string }
     yes: { value: number; rate: number | string }

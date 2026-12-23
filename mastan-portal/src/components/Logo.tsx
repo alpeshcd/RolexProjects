@@ -1,29 +1,34 @@
-// Placeholder brand mark until the client sends their logo. To swap it, drop the
-// file in public/ (e.g. public/logo.png) and render <img src="/logo.png"> here;
-// public/favicon.svg is the matching tab icon.
-export default function Logo({ brand, size = 'md' }: { brand: string; size?: 'md' | 'lg' }) {
-    // "MASTAN365" -> "MASTAN" + "365", so the number can take the accent colour
-    const match = brand.match(/^(.*?)\s*(\d+)$/)
-    const word = match ? match[1] : brand
-    const num = match ? match[2] : ''
+import { useId } from 'react'
+
+// Placeholder wordmark in the style of the Mastan99 logo: slanted gold letters
+// with a dark outline. Set VITE_LOGO_URL to show the client's own artwork.
+const LOGO_URL = import.meta.env.VITE_LOGO_URL || ''
+
+export default function Logo({ brand, height = 44 }: { brand?: string; height?: number }) {
+    const gradient = useId()
+    const text = (brand?.trim() || 'MASTAN99').toUpperCase()
+    const width = text.length * 29 + 30
+
+    if (LOGO_URL) return <img className="brand-logo" src={LOGO_URL} alt={text} style={{ height }} />
 
     return (
-        <span className={`logo logo-${size}`}>
-            <svg className="logo-mark" viewBox="0 0 32 32" aria-hidden="true">
-                <defs>
-                    <linearGradient id="logo-grad" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0" stopColor="#ffd76a" />
-                        <stop offset="1" stopColor="#e0782f" />
-                    </linearGradient>
-                </defs>
-                <rect x="1" y="1" width="30" height="30" rx="8" fill="url(#logo-grad)" />
-                <path d="M7 21.5 8.6 11l4.6 4.6L16 8.5l2.8 7.1 4.6-4.6L25 21.5z" fill="#fff" />
-                <rect x="7.5" y="23" width="17" height="2.6" rx="1.3" fill="#fff" />
-            </svg>
-            <span className="logo-text">
-                <span className="logo-word">{word}</span>
-                {num && <span className="logo-num">{num}</span>}
-            </span>
-        </span>
+        <svg className="brand-logo" viewBox={`0 0 ${width} 64`} height={height} role="img" aria-label={text}>
+            <defs>
+                <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0.150" stopColor="#fff3a0" />
+                    <stop offset="0.500" stopColor="#ffc71f" />
+                    <stop offset="0.520" stopColor="#f39a08" />
+                    <stop offset="0.900" stopColor="#ffd94a" />
+                </linearGradient>
+            </defs>
+            <g transform="skewX(-10) rotate(-2)" className="brand-logo-text">
+                <text x="20" y="50" textLength={width - 34} lengthAdjust="spacingAndGlyphs" fill="#0b3440" stroke="#0b3440" strokeWidth="11" strokeLinejoin="round">
+                    {text}
+                </text>
+                <text x="20" y="48" textLength={width - 34} lengthAdjust="spacingAndGlyphs" fill={`url(#${gradient})`} stroke="#7a3d00" strokeWidth="1">
+                    {text}
+                </text>
+            </g>
+        </svg>
     )
 }

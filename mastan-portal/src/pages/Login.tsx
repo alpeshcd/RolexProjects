@@ -1,15 +1,23 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import ContactLinks from '../components/ContactLinks'
+import Icon from '../components/icons'
 import Logo from '../components/Logo'
-import { portalHost } from '../lib/portal'
+import { useIsMobile } from '../lib/useIsMobile'
 
 export default function Login() {
     const { portal, portalError, account, login } = useAuth()
+    const mobile = useIsMobile()
     const [username, setUsername] = useState('')
     const [password, setPassword] = useState('')
     const [error, setError] = useState<string | null>(null)
+    const [note, setNote] = useState<string | null>(null)
     const [busy, setBusy] = useState(false)
+
+    useEffect(() => {
+        document.title = ['Sign in', portal?.brand_name].filter(Boolean).join(' | ')
+    }, [portal?.brand_name])
 
     if (account) return <Navigate to="/home" replace />
 
@@ -17,6 +25,7 @@ export default function Login() {
         e.preventDefault()
         setBusy(true)
         setError(null)
+        setNote(null)
         try {
             await login(username.trim(), password)
         } catch (err) {
@@ -28,11 +37,11 @@ export default function Login() {
 
     return (
         <div className="login-page">
+            <Logo brand={portal?.brand_name} height={65} />
             <form className="login-card" onSubmit={submit}>
-                <div className="login-logo">
-                    <Logo brand={portal?.brand_name ?? 'MASTER PANEL'} size="lg" />
-                </div>
-                <h1>Master Panel Login</h1>
+                <h1>
+                    LOGIN <Icon name="point" size={24} />
+                </h1>
                 {portalError ? (
                     <p className="form-error">
                         {portalError}. Add this domain under Global Search → Portals in Rolex Admin, or open the panel
@@ -40,33 +49,53 @@ export default function Login() {
                     </p>
                 ) : (
                     <>
-                        <label className="field">
-                            <span>Username</span>
+                        <label className="login-field">
                             <input
                                 value={username}
                                 onChange={(e) => setUsername(e.target.value)}
+                                placeholder={mobile ? 'Username / Mobile Number' : 'User Name / Mobile Number'}
+                                aria-label="User Name"
                                 autoComplete="username"
                                 autoFocus
                                 required
                             />
+                            <Icon name="user" size={16} />
                         </label>
-                        <label className="field">
-                            <span>Password</span>
+                        <label className="login-field">
                             <input
                                 type="password"
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
+                                placeholder="Password"
+                                aria-label="Password"
                                 autoComplete="current-password"
                                 required
                             />
+                            <Icon name="key" size={16} />
                         </label>
-                        {error && <p className="form-error">{error}</p>}
-                        <button type="submit" className="btn btn-primary btn-block" disabled={busy || !portal}>
-                            {busy ? 'Signing in…' : 'LOGIN'}
+                        <button
+                            type="button"
+                            className="login-forgot"
+                            onClick={() => setNote('Please ask your upline to reset your password.')}
+                        >
+                            Forgot Password
                         </button>
+                        {error && <p className="form-error" role="alert">{error}</p>}
+                        <button type="submit" className="login-btn" disabled={busy || !portal}>
+                            {busy ? 'Signing in…' : 'Login'} <Icon name="login" size={16} />
+                        </button>
+                        <button
+                            type="button"
+                            className="login-btn"
+                            onClick={() => setNote('Demo ID is not available on the master panel.')}
+                        >
+                            Login with Demo ID <Icon name="login" size={16} />
+                        </button>
+                        {note && <p className="login-note" role="status">{note}</p>}
                     </>
                 )}
-                <p className="login-domain">{portal?.domain_url ?? portalHost()}</p>
+                <hr className="login-divider" />
+                <ContactLinks onMissing={() => setNote('This contact is not set up yet. Please ask your upline.')} />
             </form>
         </div>
     )

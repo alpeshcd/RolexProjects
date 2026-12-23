@@ -1,7 +1,7 @@
 # Mastan Master Panel
 
-The Mastan365-style master/agent panel (Home with live odds, match page with
-Fancy/Bookmaker, Down-Line, Create User, A/C Statement). It runs on its own
+The mastan99.com-style master/agent panel (Home with live odds, match page with
+Fancy/Bookmaker, Down-Line, Create User, Account Statement). It runs on its own
 port and talks to the Rolex backend under `/api/v1/exchange`.
 
 ## Run locally
@@ -14,10 +14,10 @@ port and talks to the Rolex backend under `/api/v1/exchange`.
    npm --prefix mastan-portal run dev
    ```
 
-3. Open **http://mastan365.localhost:5174**. No domain purchase or hosts-file
+3. Open **http://mastan99.localhost:5174**. No domain purchase or hosts-file
    entry is needed: any `*.localhost` name points to this machine. The part
    before `.localhost` picks the domain portal from Rolex Admin, so
-   `mastan99.localhost:5174`, `mastan247.localhost:5174` and
+   `mastan365.localhost:5174`, `mastan247.localhost:5174` and
    `mastanreddy.localhost:5174` work too. Plain `localhost:5174` uses
    `VITE_DEFAULT_PORTAL` (see `.env.example`).
 
@@ -50,7 +50,12 @@ from **Create User** and gives chips with **D / W** on **Down-Line**.
 - Accounts and chips: `backend/app/api/v1/endpoints/exchange_downline.py` is
   where create user / D-W / lock should also call the Mastan API.
 
-## Logo
+## Name, logo and contacts
 
-The crown mark is a placeholder. Replace it in `src/components/Logo.tsx` and
-`public/favicon.svg` once the client sends their logo.
+- The name on the logo, login page and browser tab is `brand_name` in the
+  `domain_portals` table, not in this code. Rolex Admin has no screen for it yet;
+  change it with `PUT /api/v1/global-search/portals/<id>` as a signed-in Rolex user.
+- The gold wordmark is drawn from that name. To show the client's own artwork, put
+  the file in `public/` and set `VITE_LOGO_URL` (see `.env.example`).
+- The login page's Instagram, Telegram and WhatsApp buttons use `VITE_INSTAGRAM_URL`,
+  `VITE_TELEGRAM_URL` and `VITE_WHATSAPP_NUMBER`. An empty one shows a note instead.

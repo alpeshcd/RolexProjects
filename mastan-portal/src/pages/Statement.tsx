@@ -5,7 +5,7 @@ import { fmtAmount, fmtDateTime } from '../lib/format'
 import { usePolling } from '../lib/usePolling'
 
 export default function Statement() {
-    usePageTitle('A/C Statement')
+    usePageTitle('Account Statement')
     const [draft, setDraft] = useState({ start_date: '', end_date: '' })
     const [range, setRange] = useState(draft)
     const { data, error, loading } = usePolling(() => api.statement(range), 30000, `${range.start_date}|${range.end_date}`)

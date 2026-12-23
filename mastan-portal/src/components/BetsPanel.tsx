@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import { api } from '../lib/api'
 import { fmtAmount, fmtDateTime, fmtPrice } from '../lib/format'
-import { usePolling } from '../lib/usePolling'
 import type { Bet } from '../types'
+import Icon from './icons'
 
 function BetTable({ bets, fancy }: { bets: Bet[]; fancy?: boolean }) {
     return (
@@ -43,15 +42,14 @@ function BetTable({ bets, fancy }: { bets: Bet[]; fancy?: boolean }) {
     )
 }
 
-export default function BetsPanel({ eventId }: { eventId: number }) {
+export default function BetsPanel({ bets }: { bets: Bet[] }) {
     const [tab, setTab] = useState<'matched' | 'unmatched' | 'tv'>('matched')
-    const { data } = usePolling(() => api.bets(eventId), 5000, eventId)
-    const bets = data ?? []
     const fancyBets = bets.filter((b) => b.market === 'fancy')
     const otherBets = bets.filter((b) => b.market !== 'fancy')
 
     return (
-        <div className="bets-panel">
+        <div className="side-card">
+            <h2>My Bet</h2>
             <div className="tabs" role="tablist">
                 <button type="button" role="tab" aria-selected={tab === 'matched'} onClick={() => setTab('matched')}>
                     MATCHED
@@ -60,7 +58,7 @@ export default function BetsPanel({ eventId }: { eventId: number }) {
                     UN-MATCHED
                 </button>
                 <button type="button" role="tab" aria-selected={tab === 'tv'} onClick={() => setTab('tv')} aria-label="Live TV">
-                    📺
+                    <Icon name="tv" size={18} />
                 </button>
             </div>
             {tab === 'tv' ? (

@@ -10,16 +10,15 @@ export default function Ticker() {
             .catch(() => setItems([]))
     }, [])
 
-    const text = items.length ? `🏏 ${items.join('  🏆  ')} 🏆` : ''
+    if (!items.length) return null
+    const text = items.join('   |   ')
     return (
         <div className="ticker" aria-label="Announcements">
-            {text && (
-                <div className="ticker-track">
-                    <span>{text}</span>
-                    {/* Second copy makes the loop seamless */}
-                    <span aria-hidden="true">{text}</span>
-                </div>
-            )}
+            <div className="ticker-track">
+                <span>{text}</span>
+                {/* Second copy makes the loop seamless */}
+                <span aria-hidden="true">{text}</span>
+            </div>
         </div>
     )
 }

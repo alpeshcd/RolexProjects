@@ -28,8 +28,8 @@ export const CREATE_ITEMS: Record<Exclude<Role, 'admin'>, MenuItem> = {
 }
 
 export const ACCOUNT_MENU: MenuItem[] = [
-    { label: 'A/C Statement', to: '/reports/statement' },
-    { label: 'Old A/C Statement', to: '/reports/old-statement' },
+    { label: 'Account Statement', to: '/reports/statement' },
+    { label: 'Old Account Statement', to: '/reports/old-statement' },
     { label: 'Top Clients', to: '/reports/top-clients' },
     { label: 'Top Clients New', to: '/reports/top-clients-new' },
     { label: 'Sport Report', to: '/reports/sport' },
@@ -58,7 +58,7 @@ export const PENDING_REPORTS: Record<string, { title: string; columns: string[];
         dateFilter: true,
     },
     '/reports/old-statement': {
-        title: 'Old A/C Statement',
+        title: 'Old Account Statement',
         columns: ['Date', 'Description', 'Credit', 'Debit', 'Balance'],
         dateFilter: true,
     },
