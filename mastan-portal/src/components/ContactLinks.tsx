@@ -9,7 +9,7 @@ export default function ContactLinks({ onMissing }: { onMissing: () => void }) {
     return (
         <>
             <div className="auth-social">
-                <span className="auth-hand" aria-hidden="true">👉</span>
+                <span className="auth-hand" aria-hidden="true">👉🏻</span>
                 <button type="button" onClick={open(SUPPORT.instagram)}>
                     <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
                         <circle cx="16" cy="16" r="16" fill="#c9327d" />

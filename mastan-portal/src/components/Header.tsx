@@ -147,7 +147,7 @@ export default function Header({ onToggleSidebar }: { onToggleSidebar: () => voi
                 <Icon name="home" size={26} />
             </Link>
             <Link to="/home" className="brand" aria-label="Home">
-                <Logo brand={portal?.brand_name} height={56} />
+                <Logo brand={portal?.brand_name} height={65} />
             </Link>
             <Search />
             <nav className="topnav" aria-label="Main">

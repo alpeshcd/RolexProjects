@@ -35,8 +35,19 @@ export default function Login() {
         }
     }
 
+    // There is no page behind the panel's login to close to, so × empties the form
+    const clear = () => {
+        setUsername('')
+        setPassword('')
+        setError(null)
+        setNote(null)
+    }
+
     return (
         <div className="login-page">
+            <button type="button" className="login-close" onClick={clear} aria-label="Clear the form">
+                ×
+            </button>
             <Logo brand={portal?.brand_name} height={65} />
             <form className="login-card" onSubmit={submit}>
                 <h1>

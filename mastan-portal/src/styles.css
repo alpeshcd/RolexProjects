@@ -59,17 +59,18 @@ button:disabled { cursor: default; }
 /* ---------------- LOGO ---------------- */
 /* Drawn wordmark; a long brand name shrinks to the room it has */
 .brand-logo { display: block; max-width: 100%; overflow: visible; }
-.brand-logo-text { font: 400 44px 'Russo One', Impact, sans-serif; }
+.brand-logo-text { font-family: 'Russo One', Impact, sans-serif; }
 
 /* ---------------- LOGIN ---------------- */
-.login-page { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 20px; padding: 40px 10px; background: linear-gradient(var(--brown), var(--teal)); }
+.login-close { position: absolute; top: 4px; right: 14px; padding: 4px 2px; color: #fff; font-size: 30px; font-weight: 700; line-height: 1; }
+.login-page { position: relative; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 20px; padding: 40px 10px; background: linear-gradient(var(--brown), var(--teal)); }
 .login-card { width: 315px; max-width: 100%; padding: 20px; border-radius: 4px; background: #fff; }
 .login-card h1 { display: flex; align-items: center; justify-content: center; gap: 4px; height: 29px; margin-bottom: 8px; color: var(--brown); font-size: 24px; font-weight: 400; }
 .login-field { display: flex; align-items: center; height: 38px; margin-bottom: 20px; padding-right: 10px; border: 1px solid #ced4da; border-radius: 4px; }
 .login-field input { flex: 1; min-width: 0; height: 100%; padding: 0 12px; border: 0; outline: 0; background: none; font-size: 16px; }
 .login-field input::placeholder { color: #6c757d; opacity: 1; }
 .login-field:focus-within { border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal); }
-.login-forgot { display: block; margin: 0 auto 14px; color: var(--link); font-size: 16px; }
+.login-forgot { display: block; margin: 0 auto 14px; color: #007bff; font-size: 16px; }
 .login-btn { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 38px; border-radius: 4px; background: var(--brown); color: #fff; font-size: 16px; }
 .login-btn .icon { position: absolute; right: 9px; }
 .login-btn + .login-btn { margin-top: 4px; }
@@ -375,8 +376,7 @@ button:disabled { cursor: default; }
     .d-only { display: none !important; }
 
     .login-page { gap: 10px; }
-    .login-page .brand-logo { height: 54px; }
-    .login-forgot { font-size: 13px; }
+    .login-forgot { font-size: 12px; }
     .login-card { width: 300px; padding: 26px 16px 16px; border-radius: 8px; }
     .login-card h1, .login-field .icon { display: none; }
     .login-field { margin-bottom: 14px; padding: 0; border-width: 0 0 1px; border-color: #54707a; border-radius: 0; }
@@ -387,7 +387,7 @@ button:disabled { cursor: default; }
 
     .topbar { flex-wrap: wrap; gap: 6px 8px; height: auto; padding: 8px 8px 4px; }
     .brand { flex: 0 1 auto; margin: 0 auto 0 -4px; }
-    .topbar .brand-logo { height: 34px; }
+    .topbar .brand-logo { height: 40px; }
     .balance-box { margin-left: auto; padding: 3px 6px; font-size: 12px; }
     .dd-toggle { font-size: 13px; }
     .dd-account .dd-toggle span { max-width: 78px; }
@@ -410,7 +410,7 @@ button:disabled { cursor: default; }
     .sport-tabs { --icon-cut: var(--teal); display: flex; height: 55px; background: var(--teal); overflow-x: auto; scrollbar-width: none; }
     .sport-tabs a { flex: none; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 0 5px; font-size: 12px; font-weight: 700; text-transform: uppercase; white-space: nowrap; }
     .sport-tabs a.active { --icon-cut: var(--brown); background: var(--brown); }
-    .sport-tabs em { position: absolute; top: 1px; right: 0; padding: 1px 4px; background: #f00; font-size: 7px; font-weight: 900; font-style: normal; }
+    .sport-tabs em { position: absolute; top: 1px; right: 0; padding: 1px 4px; background: #f00; font-size: 7px; font-weight: 900; font-style: normal; animation: blink 2s ease-out infinite; }
     /* Only the word blinks, not the whole tab */
     .main-tabs a.blink, .sport-tabs a.blink { background: none; color: #fff; animation: none; }
     .main-tabs a.blink span, .sport-tabs a.blink span { padding: 0 2px; animation: blink 2s ease-out infinite; }
