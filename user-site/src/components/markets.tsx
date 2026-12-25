@@ -140,11 +140,15 @@ function RunnerTable({
     )
 }
 
-export function MatchOdds({ market, remark, ...props }: MarketProps & { market: MatchOddsMarket; remark?: string }) {
+// `race` names the race (its distance and class) and says whether it takes bets
+export function MatchOdds({ market, remark, race = false, ...props }: MarketProps & { market: MatchOddsMarket; remark?: string; race?: boolean }) {
+    const closed = closedLabel(market.status)
     const toLevel = (ps: PriceSize | undefined) => (ps ? { rate: ps.price, note: String(Number(ps.size.toFixed(2))) } : null)
     return (
         <section className="market">
-            <MarketTitle info={`Stake ${fmtAmount(market.min)} to ${fmtAmount(market.max)}`}>Match Odds</MarketTitle>
+            <MarketTitle info={`Stake ${fmtAmount(market.min)} to ${fmtAmount(market.max)}`}>
+                {race ? <>{market.name} <span className={`mk-state ${closed ? 'closed' : ''}`}>{closed ?? 'BETTING OPEN'}</span></> : 'Match Odds'}
+            </MarketTitle>
             <RunnerTable
                 type="match_odds"
                 market={market}
@@ -156,11 +160,11 @@ export function MatchOdds({ market, remark, ...props }: MarketProps & { market: 
     )
 }
 
-export function Bookmaker({ market, remark, ...props }: MarketProps & { market: BookmakerMarket; remark?: string }) {
+export function Bookmaker({ market, remark, title = 'BOOKMAKER', ...props }: MarketProps & { market: BookmakerMarket; remark?: string; title?: string }) {
     const note = fmtK(market.max)
     return (
         <section className="market">
-            <MarketTitle info={`Stake ${fmtAmount(market.min)} to ${fmtAmount(market.max)}`}>BOOKMAKER</MarketTitle>
+            <MarketTitle info={`Stake ${fmtAmount(market.min)} to ${fmtAmount(market.max)}`}>{title}</MarketTitle>
             <RunnerTable
                 type="bookmaker"
                 market={market}
@@ -173,6 +177,24 @@ export function Bookmaker({ market, remark, ...props }: MarketProps & { market: 
                 {...props}
             />
             <Remark text={remark} />
+        </section>
+    )
+}
+
+// A match whose markets the provider hasn't opened: the page keeps asking, so
+// they take this one's place without a reload
+export function NoMarkets() {
+    return (
+        <section className="market">
+            <MarketTitle info="Shown once the provider opens the market">Match Odds</MarketTitle>
+            <div className="mk-row mk-head">
+                <span className="mk-limits">Min: - Max: -</span>
+                <div className="mk-cells best">
+                    <b className="back">BACK</b>
+                    <b className="lay">LAY</b>
+                </div>
+            </div>
+            <p className="mk-empty">The markets for this match are not open yet. They will show here as soon as they open.</p>
         </section>
     )
 }

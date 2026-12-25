@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import BetSlip from '../components/BetSlip'
 import { useLayout, usePageTitle } from '../components/Layout'
-import { Bookmaker, FancyMarkets, MatchOdds, type SlipPreview } from '../components/markets'
+import { Bookmaker, FancyMarkets, MatchOdds, NoMarkets, type SlipPreview } from '../components/markets'
 import Scoreboard from '../components/Scoreboard'
 import { api } from '../lib/api'
 import { useAuth } from '../auth/AuthContext'
 import { fmtAmount, fmtSlashDate } from '../lib/format'
+import { RACING } from '../lib/nav'
 import { useIsMobile } from '../lib/useIsMobile'
 import { usePolling } from '../lib/usePolling'
 import type { Bet, Selection } from '../types'
@@ -85,7 +86,8 @@ export default function EventPage() {
         )
     }
 
-    const { match_odds, bookmaker, fancy } = event.markets
+    const { match_odds, bookmaker, toss, fancy } = event.markets
+    const race = RACING.includes(event.sport_id)
     const others = events.filter((e) => e.event_id !== event.event_id && e.badges.bookmaker)
     const started = others.find((e) => e.inplay)
     const upcoming = others.find((e) => !e.inplay)
@@ -133,9 +135,11 @@ export default function EventPage() {
                             <p className="warning">Betting is paused: live odds are temporarily unavailable.</p>
                         )}
                         <Scoreboard event={event} />
-                        {match_odds && <MatchOdds market={match_odds} remark={upcoming && `${upcoming.name} : Advance Match Bets Started`} positions={event.positions[match_odds.id]} {...common} />}
+                        {match_odds && <MatchOdds market={match_odds} race={race} remark={race ? undefined : upcoming && `${upcoming.name} : Advance Match Bets Started`} positions={event.positions[match_odds.id]} {...common} />}
+                        {toss && <Bookmaker market={toss} title="TOSS" positions={undefined} {...common} onPick={() => toast('Toss betting is not open yet', 'error')} />}
                         {bookmaker && <Bookmaker market={bookmaker} remark={started && `${started.name} : Match Bets Started`} positions={event.positions[bookmaker.id]} {...common} />}
                         <FancyMarkets fancy={fancy} onPick={() => toast('Fancy betting is not open yet', 'error')} />
+                        {!match_odds && !bookmaker && !toss && !fancy.length && <NoMarkets />}
                     </>
                 )}
             </div>

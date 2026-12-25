@@ -16,7 +16,15 @@ export default function Footer() {
                     <p>Protected connection and encrypted data.</p>
                 </div>
             </div>
-            <span className="footer-age" title="Only for players aged 18 and over">18+</span>
+            <div className="footer-marks">
+                <span className="footer-age" title="Only for players aged 18 and over">18+</span>
+                <a href="https://www.gamcare.org.uk/" target="_blank" rel="noopener noreferrer" title="GamCare: free help with problem gambling">
+                    <b>Gam</b>Care
+                </a>
+                <a href="https://www.gamblingtherapy.org/" target="_blank" rel="noopener noreferrer" title="Gambling Therapy: free online support">
+                    <b>gt</b>
+                </a>
+            </div>
             <p className="footer-copy">© Copyright {new Date().getFullYear()}. All Rights Reserved.</p>
         </footer>
     )

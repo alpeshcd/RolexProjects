@@ -5,6 +5,7 @@ import { SUPPORT } from '../lib/support'
 import { useIsMobile } from '../lib/useIsMobile'
 import Icon from './icons'
 import Logo from './Logo'
+import { WhatsAppMark } from './WhatsAppChat'
 
 export type AuthMode = 'login' | 'signup'
 
@@ -41,10 +42,7 @@ function ContactLinks({ onMissing }: { onMissing: () => void }) {
                 </button>
             </div>
             <button type="button" className="auth-whatsapp" onClick={open(SUPPORT.whatsapp)}>
-                <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
-                    <path d="M3 29l2-7A13 13 0 1 1 10 27z" fill="#39c655" stroke="#fff" strokeWidth="2" />
-                    <path d="M11.500 9.500c1-.800 1.700-.300 2.100 1l.500 1.300c.200.700-1.100 1.600-.800 2.100 1 2 2.500 3.300 4.400 4.200.600.200 1.400-1.500 2-1.200l2 1c.800.400.600 1.300 0 2-1.500 1.700-3.800 1.400-6-.100-2.500-1.600-4.400-3.800-5.200-6.100-.600-1.800-.200-3.400 1-4.200z" fill="#fff" />
-                </svg>
+                <WhatsAppMark size={28} />
                 Contact On Whatsapp
                 <Icon name="next" size={16} />
             </button>

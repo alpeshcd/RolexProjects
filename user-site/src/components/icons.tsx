@@ -11,7 +11,13 @@ const solid = (seams: string, dash?: string) => (
 
 // 24×24 line icons, coloured by the text around them
 const ICONS = {
-    cricket: solid('M4 5.500c5 2.500 11 8 14.500 15M6.300 3.500c5 2.500 11 8 14.200 14.500M5.200 4.500c5 2.500 11 8 14.300 14.800', '2 1.200'),
+    cricket: (
+        <>
+            <circle cx="12" cy="12" r="10.500" fill="currentColor" stroke="none" />
+            <path d="M4.300 4.800C10 7 16.500 13.500 19.200 19.700M7 2.800c5.500 2.400 11.600 8.400 14.200 14" stroke="var(--icon-cut, #fff)" strokeWidth="1.300" strokeLinecap="butt" />
+            <path d="M5.700 3.800C11.200 6.100 17.500 12.200 20.200 18.300" stroke="var(--icon-cut, #fff)" strokeWidth="1.500" strokeDasharray="1.100 1.300" strokeLinecap="butt" />
+        </>
+    ),
     football: <>{ball}<path d="M12 7.500l4.300 3.100-1.600 5.100H9.300l-1.600-5.100zM12 3l3 1.500-3 1.800-3-1.800zM20.800 10l-.300 4-2.500-2.500.800-2.800zM3.200 10l.300 4L6 11.500l-.800-2.800zM8 20l-2.500-2.500 3.300.200 1.200 2.800zM16 20l2.500-2.500-3.300.200-1.200 2.800z" fill="currentColor" strokeWidth="0.800" /></>,
     tennis: solid('M4.500 4.500c4 4.500 4 10.500 0 15M19.500 4.500c-4 4.500-4 10.500 0 15'),
     fantasy: <><path d="M6 3h12v6a6 6 0 0 1-12 0zM6 5H3v2a3 3 0 0 0 3 3M18 5h3v2a3 3 0 0 1-3 3M12 15v4M8 21h8M8.500 19h7" /></>,
@@ -35,11 +41,13 @@ const ICONS = {
     home: <path d="M3 12l9-8 9 8h-2.500v8h-5v-5.500h-3V20h-5v-8z" fill="currentColor" stroke="none" />,
     search: <><circle cx="10" cy="10" r="6" strokeWidth="3" /><path d="M15 15l6 6" strokeWidth="3.600" /></>,
     zoom: <><circle cx="10" cy="10" r="7" strokeWidth="2.600" /><path d="M15.500 15.500L21 21" strokeWidth="3.400" /><path d="M10 7v6M7 10h6" strokeWidth="2.200" /></>,
-    tv: <><rect x="2.500" y="4.500" width="19" height="12.500" rx="1.500" /><path d="M8 20.500h8" /></>,
+    tv: <><rect x="2" y="4" width="20" height="13" rx="1.500" strokeWidth="2.400" /><path d="M7 21h10" strokeWidth="2.400" /></>,
     pin: <path d="M8 3h8M9 3v7l-3 4h12l-3-4V3M12 14v7" />,
-    game: <path d="M7 7h10a5 5 0 0 1 4.500 6l-.800 3.500c-.500 2-3 2-4 .500L15.500 15h-7L7.300 17c-1 1.500-3.500 1.500-4-.500L2.500 13A5 5 0 0 1 7 7zm0 2.500v1.500H5.500v1.500H7V14h1.500v-1.500H10V11H8.500V9.500zm9 0v1.500h1.500V9.500zm1.500 2.500v1.500H19V12z" fill="currentColor" stroke="none" fillRule="evenodd" />,
+    game: <path d="M7.600 5h8.800c2.300 0 3.900 1.400 4.500 3.600l1.900 7.300c.600 2.300-.800 3.600-2.300 3.600-1.100 0-1.800-.500-2.500-1.200L15.500 15.800h-7L6 18.300c-.700.700-1.400 1.200-2.500 1.200-1.500 0-2.900-1.300-2.300-3.600l1.900-7.300C3.700 6.400 5.300 5 7.600 5zm-.100 2.600v1.700H5.800v1.600h1.700v1.700h1.600v-1.700h1.700V9.300H9.100V7.600zm8.600-.200a1.100 1.100 0 1 0 0 2.200 1.100 1.100 0 0 0 0-2.200zm-2 2.200a1.100 1.100 0 1 0 0 2.200 1.100 1.100 0 0 0 0-2.200zm4 0a1.100 1.100 0 1 0 0 2.200 1.100 1.100 0 0 0 0-2.200zm-2 2a1.100 1.100 0 1 0 0 2.200 1.100 1.100 0 0 0 0-2.200z" fill="currentColor" stroke="none" fillRule="evenodd" />,
     info: <><circle cx="12" cy="12" r="11" fill="currentColor" stroke="none" /><path d="M12 10.500V17M12 6.500v1" stroke="var(--info-mark, #31756b)" strokeWidth="3" /></>,
     chevron: <path d="M4 8l8 8 8-8" strokeWidth="5" />,
+    plus: <><rect x="2.500" y="2.500" width="19" height="19" rx="2" strokeWidth="2.400" /><path d="M12 7.500v9M7.500 12h9" strokeWidth="2.800" /></>,
+    minus: <><rect x="2.500" y="2.500" width="19" height="19" rx="2" strokeWidth="2.400" /><path d="M7.500 12h9" strokeWidth="2.800" /></>,
     next: <path d="M8.500 4l8 8-8 8" strokeWidth="3" />,
     login: <><path d="M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5" strokeWidth="2.600" /><path d="M2 9.500h6V5l7.500 7L8 19v-4.500H2z" fill="currentColor" stroke="none" /></>,
     close: <path d="M5 5l14 14M19 5L5 19" strokeWidth="4.600" />,

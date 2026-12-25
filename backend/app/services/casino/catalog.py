@@ -28,13 +28,17 @@ logger = logging.getLogger(__name__)
 # site's filter bar offers.
 CATEGORY_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
     ("teen_patti", ("teenpatti", "teen patti", "teen-patti", "3 patti", "32 card")),
+    ("rummy", ("rummy",)),
+    ("prediction", ("prediction", "predict")),
     ("andar_bahar", ("andar", "bahar")),
     ("dragon_tiger", ("dragon", "tiger")),
     ("roulette", ("roulette",)),
     ("baccarat", ("baccarat", "punto")),
     ("blackjack", ("blackjack", "black jack", "21")),
     ("poker", ("poker", "hold'em", "holdem")),
-    ("lucky7", ("lucky 7", "lucky7")),
+    ("lucky7", ("lucky 7", "lucky7", "7 up", "7up")),
+    ("dice", ("sic bo", "sicbo", "dice", "craps")),
+    ("instant", ("aviator", "aviabet", "crash", "mines", "plinko", "chicken", "skyward", "twist")),
 ]
 
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import Icon from '../components/icons'
 import { useLayout, usePageTitle } from '../components/Layout'
@@ -13,6 +13,9 @@ export default function CasinoGame() {
     const tableId = useParams().tableId ?? ''
     const { ready, account, refresh } = useAuth()
     const { openAuth } = useLayout()
+    const navigate = useNavigate()
+    // "default" is the first page of a visit: there is nothing to go back to
+    const direct = useLocation().key === 'default'
     const [launch, setLaunch] = useState<CasinoLaunch | null>(null)
     const [error, setError] = useState<{ message: string; login: boolean } | null>(null)
     const [attempt, setAttempt] = useState(0)
@@ -49,7 +52,17 @@ export default function CasinoGame() {
     return (
         <div className="game-screen">
             <div className="game-bar">
-                <Link to="/casino" aria-label="Back to casino"><Icon name="next" size={18} className="flip" /></Link>
+                <Link
+                    to="/casino"
+                    aria-label="Back"
+                    onClick={(e) => {
+                        if (direct) return
+                        e.preventDefault()
+                        navigate(-1)
+                    }}
+                >
+                    <Icon name="next" size={18} className="flip" />
+                </Link>
                 <b>{launch?.table_name ?? 'Casino'}</b>
                 {launch && (
                     <button

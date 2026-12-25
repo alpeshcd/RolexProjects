@@ -10,7 +10,7 @@
 <title>Demo table</title>
 <style>
 * { box-sizing: border-box; margin: 0; }
-body { min-height: 100vh; display: flex; flex-direction: column; font-family: 'Roboto Condensed', Arial, sans-serif; color: #fff; background: radial-gradient(circle at 50% 30%, #17705f, #083028 75%); }
+body { min-height: 100vh; display: flex; flex-direction: column; font-family: 'Roboto Condensed', Arial, sans-serif; color: #fff; background: radial-gradient(circle at 50% 30%, hsl(var(--hue, 169) 60% 28%), hsl(var(--hue, 169) 70% 9%) 75%); }
 .demo { background: #bb1919; text-align: center; padding: 6px; font-size: 13px; font-weight: 700; }
 .top { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: #0006; }
 h1 { font-size: 17px; }
@@ -22,7 +22,10 @@ h1 { font-size: 17px; }
 .cards { display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; max-width: 330px; min-height: 62px; }
 .card { width: 44px; height: 62px; border-radius: 5px; background: #fff; color: #111; font: 700 19px/1.15 Arial, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 2px 5px #0007; animation: deal .25s ease-out; }
 .card.red { color: #d0021b; }
+.card.back { background: repeating-linear-gradient(45deg, #8f1420 0 5px, #a92231 5px 10px); border: 3px solid #fff; animation: none; }
+#felt > p { flex-basis: 100%; text-align: center; }
 .win .card { outline: 3px solid #ffd94a; }
+.wheel { background: radial-gradient(#8a4a17 38%, #ffd94a 39% 41%, transparent 42%), repeating-conic-gradient(#c1121f 0 9.7deg, #16181d 9.7deg 19.4deg); }
 .number { width: 110px; height: 110px; border-radius: 50%; border: 6px solid #ffd94a; font: 700 46px/98px Arial, sans-serif; margin: auto; }
 @keyframes deal { from { transform: translateY(-26px); opacity: 0; } }
 #result { min-height: 46px; text-align: center; font-weight: 700; font-size: 16px; padding: 4px 10px; }
@@ -281,27 +284,28 @@ const HI_LOW = {
   },
 }
 
+// [title, game, the felt's colour, the seats shown before the first deal]
 const TABLES = {
-  'aura-tp-1': ['Teen Patti T20', versus(['Player A', 'Player B'], 3, teenPattiRank, 1.98)],
-  'aura-tp-day-1': ['Teen Patti 1 Day', versus(['Player A', 'Player B'], 3, teenPattiRank, 1.98)],
-  'aura-tp-test-1': ['Teen Patti Test', versus(['Tiger', 'Lion', 'Dragon'], 3, teenPattiRank, 2.94)],
-  'aura-tp-muflis-1': ['Muflis Teen Patti: the lowest hand wins', versus(['Player A', 'Player B'], 3, teenPattiRank, 1.98, { low: true })],
-  'aura-dt-1': ['Dragon Tiger', versus(['Dragon', 'Tiger'], 1, oneCard, 2, { tie: 12 })],
-  'aura-dt-day-1': ['Dragon Tiger 1 Day', versus(['Dragon', 'Tiger'], 1, oneCard, 2, { tie: 12 })],
-  'aura-war-1': ['Casino War', versus(['Player', 'Dealer'], 1, oneCardAceHigh, 1.98)],
-  'super-poker-1': ['Poker: best five cards', versus(['Player A', 'Player B'], 5, pokerRank, 1.98)],
-  'aura-amar-1': ['Amar Akbar Anthony', singleCard([['Amar (A-6)', 2.1, (c) => c.r <= 6], ['Akbar (7-10)', 3.1, (c) => c.r >= 7 && c.r <= 10], ['Anthony (J-K)', 4.1, (c) => c.r >= 11]])],
-  'aura-lucky7-1': ['Lucky 7', singleCard([['Low (A-6)', 2, (c) => c.r < 7], ['7', 12, (c) => c.r === 7], ['High (8-K)', 2, (c) => c.r > 7]])],
-  'aura-bollywood-1': ['Bollywood Casino', singleCard([['Red', 1.97, isRed], ['Black', 1.97, (c) => !isRed(c)], ['Dulha Dulhan (K-Q)', 1.97, (c) => c.r >= 12], ['Barati (J-A)', 1.97, (c) => c.r === 1 || c.r === 11]], (c) => c.r === 1 || c.r >= 11)],
-  'evo-roulette-1': ['Roulette', ROULETTE],
-  'evo-bacc-1': ['Baccarat', BACCARAT],
-  'evo-bj-1': ['Blackjack', BLACKJACK],
-  'ezugi-ab-1': ['Andar Bahar', ANDAR_BAHAR],
-  'ezugi-32cards-1': ['32 Cards', THIRTY_TWO],
-  'aura-queen-1': ['Queen Race: first to five cards', QUEEN_RACE],
-  'aura-matka-1': ['Worli Matka', MATKA],
-  'aura-trio-1': ['Trio', TRIO],
-  'aura-hilow-1': ['Hi Low', HI_LOW],
+  'aura-tp-1': ['Teen Patti T20', versus(['Player A', 'Player B'], 3, teenPattiRank, 1.98), 268, [['Player A', 3], ['Player B', 3]]],
+  'aura-tp-day-1': ['Teen Patti 1 Day', versus(['Player A', 'Player B'], 3, teenPattiRank, 1.98), 190, [['Player A', 3], ['Player B', 3]]],
+  'aura-tp-test-1': ['Teen Patti Test', versus(['Tiger', 'Lion', 'Dragon'], 3, teenPattiRank, 2.94), 12, [['Tiger', 3], ['Lion', 3], ['Dragon', 3]]],
+  'aura-tp-muflis-1': ['Muflis Teen Patti: the lowest hand wins', versus(['Player A', 'Player B'], 3, teenPattiRank, 1.98, { low: true }), 24, [['Player A', 3], ['Player B', 3]]],
+  'aura-dt-1': ['Dragon Tiger', versus(['Dragon', 'Tiger'], 1, oneCard, 2, { tie: 12 }), 292, [['Dragon', 1], ['Tiger', 1]]],
+  'aura-dt-day-1': ['Dragon Tiger 1 Day', versus(['Dragon', 'Tiger'], 1, oneCard, 2, { tie: 12 }), 155, [['Dragon', 1], ['Tiger', 1]]],
+  'aura-war-1': ['Casino War', versus(['Player', 'Dealer'], 1, oneCardAceHigh, 1.98), 232, [['Player', 1], ['Dealer', 1]]],
+  'super-poker-1': ['Poker: best five cards', versus(['Player A', 'Player B'], 5, pokerRank, 1.98), 180, [['Player A', 5], ['Player B', 5]]],
+  'aura-amar-1': ['Amar Akbar Anthony', singleCard([['Amar (A-6)', 2.1, (c) => c.r <= 6], ['Akbar (7-10)', 3.1, (c) => c.r >= 7 && c.r <= 10], ['Anthony (J-K)', 4.1, (c) => c.r >= 11]]), 30, [['Card', 1]]],
+  'aura-lucky7-1': ['Lucky 7', singleCard([['Low (A-6)', 2, (c) => c.r < 7], ['7', 12, (c) => c.r === 7], ['High (8-K)', 2, (c) => c.r > 7]]), 186, [['Card', 1]]],
+  'aura-bollywood-1': ['Bollywood Casino', singleCard([['Red', 1.97, isRed], ['Black', 1.97, (c) => !isRed(c)], ['Dulha Dulhan (K-Q)', 1.97, (c) => c.r >= 12], ['Barati (J-A)', 1.97, (c) => c.r === 1 || c.r === 11]], (c) => c.r === 1 || c.r >= 11), 145, [['Card', 1]]],
+  'evo-roulette-1': ['Roulette', ROULETTE, 212, 'wheel'],
+  'evo-bacc-1': ['Baccarat', BACCARAT, 238, [['Player', 2], ['Banker', 2]]],
+  'evo-bj-1': ['Blackjack', BLACKJACK, 216, [['Dealer', 2], ['Player', 2]]],
+  'ezugi-ab-1': ['Andar Bahar', ANDAR_BAHAR, 338, [['Joker', 1], ['Andar', 1], ['Bahar', 1]]],
+  'ezugi-32cards-1': ['32 Cards', THIRTY_TWO, 205, [['Player 8', 1], ['Player 9', 1], ['Player 10', 1], ['Player 11', 1]]],
+  'aura-queen-1': ['Queen Race: first to five cards', QUEEN_RACE, 330, SUITS.map((s) => [`Queen ${s}`, 5])],
+  'aura-matka-1': ['Worli Matka', MATKA, 35, [['Pana', 3]]],
+  'aura-trio-1': ['Trio', TRIO, 312, [['Cards', 3]]],
+  'aura-hilow-1': ['Hi Low', HI_LOW, 150, [['Cards', 2]]],
 }
 
 // ---- Screen ------------------------------------------------------------
@@ -408,7 +412,18 @@ async function round() {
 }
 
 if (entry) {
-  $('name').textContent = entry[0]
+  const [title, , hue, seats] = entry
+  $('name').textContent = document.title = title
+  document.body.style.setProperty('--hue', hue)
+  if (seats === 'wheel') $('felt').append(el('div', 'number wheel'))
+  else {
+    for (const [label, count] of seats) {
+      const box = el('div', 'hand'), row = el('div', 'cards')
+      row.append(...Array.from({ length: count }, () => el('span', 'card back')))
+      box.append(el('b', '', label), row)
+      $('felt').append(box)
+    }
+  }
   $('felt').append(el('p', '', 'Pick a chip, tap a box to bet, then press DEAL.'))
   draw()
 } else {

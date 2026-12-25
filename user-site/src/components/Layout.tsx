@@ -2,14 +2,16 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { api } from '../lib/api'
-import { CASINO_SHORTCUTS, LOGIN_FIRST, PREDIX_ID, SPORTS, SPORTS_BOOK_ID, sportPath, TREE_SPORTS } from '../lib/nav'
+import { fmtTime } from '../lib/format'
+import { casinoShortcuts, featuredCompetition, LOGIN_FIRST, PREDIX, PREDIX_ID, RACING, SPORTS, SPORTS_BOOK_ID, sportPath, TREE_SPORTS } from '../lib/nav'
 import { usePolling } from '../lib/usePolling'
-import type { ExchangeEvent } from '../types'
+import type { CasinoTable, ExchangeEvent } from '../types'
 import AuthModal, { type AuthMode } from './AuthModal'
 import Footer from './Footer'
 import Header from './Header'
 import Icon from './icons'
 import MatchTicker from './MatchTicker'
+import WhatsAppChat from './WhatsAppChat'
 
 type ToastKind = 'success' | 'error'
 
@@ -21,11 +23,15 @@ interface LayoutApi {
     guardSport: (id: number) => (e: MouseEvent) => void
     // Every listed match: search, the ticker and the sidebar tree read this
     events: ExchangeEvent[]
+    // The casino lobby: null until it has loaded
+    tables: CasinoTable[] | null
+    tablesError: string | null
 }
 
 const LayoutContext = createContext<LayoutApi | null>(null)
 const EVENTS_REFRESH_MS = 15000
 const NO_EVENTS: ExchangeEvent[] = []
+const NO_TABLES: CasinoTable[] = []
 
 export function useLayout(): LayoutApi {
     const ctx = useContext(LayoutContext)
@@ -40,26 +46,27 @@ export function usePageTitle(title: string) {
 
 const competitionPath = (sportId: number, name: string) => `${sportPath(sportId)}?competition=${encodeURIComponent(name)}`
 
-// The cricket tournament with the most matches listed gets the red banner
-function featuredCompetition(events: ExchangeEvent[]): string | null {
-    const counts = new Map<string, number>()
-    for (const e of events) {
-        if (e.sport_id !== 4 || e.competition === 'Others' || e.competition.includes('SRL')) continue
-        counts.set(e.competition, (counts.get(e.competition) ?? 0) + 1)
-    }
-    return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null
+// A name in the tree opens and closes its branch; only matches leave the page
+function TreeToggle({ label, open, onClick }: { label: string; open: boolean; onClick: () => void }) {
+    return (
+        <button type="button" className="tree-toggle" onClick={onClick} aria-expanded={open}>
+            <Icon name={open ? 'minus' : 'plus'} size={14} />
+            <span>{label}</span>
+        </button>
+    )
 }
 
-function Sidebar({ events }: { events: ExchangeEvent[] }) {
-    const { pathname, search } = useLocation()
+function Sidebar({ events, tables }: { events: ExchangeEvent[]; tables: CasinoTable[] }) {
     const [others, setOthers] = useState(true)
     const [sports, setSports] = useState(true)
     // Open branches: sport ids, and "sport|tournament" under them
     const [open, setOpen] = useState<Record<string, boolean>>({})
+    const toggle = (key: string) => setOpen((o) => ({ ...o, [key]: !o[key] }))
+    const shortcuts = useMemo(() => casinoShortcuts(tables), [tables])
 
     const competitions = useMemo(() => {
         const map = new Map<number, Map<string, ExchangeEvent[]>>()
-        for (const e of [...events].sort((a, b) => a.competition.localeCompare(b.competition))) {
+        for (const e of [...events].sort((a, b) => a.competition.localeCompare(b.competition) || Date.parse(a.open_date) - Date.parse(b.open_date))) {
             const list = map.get(e.sport_id) ?? new Map<string, ExchangeEvent[]>()
             list.set(e.competition, [...(list.get(e.competition) ?? []), e])
             map.set(e.sport_id, list)
@@ -67,25 +74,13 @@ function Sidebar({ events }: { events: ExchangeEvent[] }) {
         return map
     }, [events])
 
-    const toggle = (key: string, label: string) => (
-        <button
-            type="button"
-            className="tree-toggle"
-            onClick={() => setOpen((o) => ({ ...o, [key]: !o[key] }))}
-            aria-expanded={!!open[key]}
-            aria-label={label}
-        >
-            {open[key] ? '−' : '+'}
-        </button>
-    )
-
     return (
         <aside className="sidebar d-only" aria-label="Sports directory">
             <button type="button" className="sidebar-title" onClick={() => setOthers((o) => !o)} aria-expanded={others}>
                 Others <Icon name="chevron" size={14} />
             </button>
-            {others && CASINO_SHORTCUTS.map((c) => (
-                <Link key={c.name} to={`/casino?${c.query}`} className="sidebar-link">{c.name}</Link>
+            {others && shortcuts.map((c) => (
+                <Link key={c.name} to={c.to} className="sidebar-link">{c.name}</Link>
             ))}
             <button type="button" className="sidebar-title" onClick={() => setSports((o) => !o)} aria-expanded={sports}>
                 All Sports <Icon name="chevron" size={14} />
@@ -94,30 +89,26 @@ function Sidebar({ events }: { events: ExchangeEvent[] }) {
                 <div className="tree">
                     {TREE_SPORTS.map((s) => (
                         <div key={s.id}>
-                            <div className="tree-row">
-                                {toggle(String(s.id), `${s.name} tournaments`)}
-                                <Link to={sportPath(s.id)}>{s.name}</Link>
-                            </div>
+                            <TreeToggle label={s.name} open={!!open[s.id]} onClick={() => toggle(String(s.id))} />
                             {open[s.id] && (
                                 <div className="tree-children">
-                                    {[...(competitions.get(s.id) ?? [])].map(([name, matches]) => (
-                                        <div key={name}>
-                                            <div className="tree-row">
-                                                {toggle(`${s.id}|${name}`, `${name} matches`)}
-                                                <Link
-                                                    to={competitionPath(s.id, name)}
-                                                    className={`${pathname}${search}` === competitionPath(s.id, name) ? 'active' : ''}
-                                                >
-                                                    {name}
-                                                </Link>
+                                    {[...(competitions.get(s.id) ?? [])].map(([name, matches]) => {
+                                        const key = `${s.id}|${name}`
+                                        return (
+                                            <div key={name}>
+                                                <TreeToggle label={name || 'Others'} open={!!open[key]} onClick={() => toggle(key)} />
+                                                {open[key] && (
+                                                    <div className="tree-matches">
+                                                        {matches.map((m) => (
+                                                            <Link key={m.event_id} to={`/event/${m.event_id}`}>
+                                                                {RACING.includes(s.id) ? `${fmtTime(m.open_date)} ${m.name}` : m.name}
+                                                            </Link>
+                                                        ))}
+                                                    </div>
+                                                )}
                                             </div>
-                                            {open[`${s.id}|${name}`] && (
-                                                <div className="tree-matches">
-                                                    {matches.map((m) => <Link key={m.event_id} to={`/event/${m.event_id}`}>{m.name}</Link>)}
-                                                </div>
-                                            )}
-                                        </div>
-                                    ))}
+                                        )
+                                    })}
                                     {!competitions.get(s.id) && <span>No matches</span>}
                                 </div>
                             )}
@@ -138,6 +129,18 @@ export default function Layout() {
     const [toasts, setToasts] = useState<{ id: number; message: string; kind: ToastKind }[]>([])
     const { data } = usePolling(() => api.events({}), EVENTS_REFRESH_MS)
     const events = data ?? NO_EVENTS
+    const [tables, setTables] = useState<CasinoTable[] | null>(null)
+    const [tablesError, setTablesError] = useState<string | null>(null)
+
+    useEffect(() => {
+        let cancelled = false
+        api.casinoTables()
+            .then((list) => !cancelled && setTables(list))
+            .catch((e) => !cancelled && setTablesError(e instanceof Error ? e.message : 'Could not load the casino tables'))
+        return () => {
+            cancelled = true
+        }
+    }, [])
 
     useEffect(() => {
         document.title = [title, portal?.brand_name].filter(Boolean).join(' | ')
@@ -162,7 +165,10 @@ export default function Layout() {
         },
         [signedIn],
     )
-    const layoutApi = useMemo(() => ({ setTitle, toast, openAuth: setAuthMode, guardSport, events }), [toast, guardSport, events])
+    const layoutApi = useMemo(
+        () => ({ setTitle, toast, openAuth: setAuthMode, guardSport, events, tables, tablesError }),
+        [toast, guardSport, events, tables, tablesError],
+    )
 
     // /login is the home page with the login popup open, as on mastan99.com
     const loginRoute = pathname === '/login'
@@ -175,7 +181,8 @@ export default function Layout() {
     const featured = useMemo(() => featuredCompetition(events), [events])
     const isEvent = pathname.startsWith('/event/')
     const isRules = pathname === '/rules'
-    const isCasino = pathname === '/casino'
+    const isPredix = pathname === '/casino' && new URLSearchParams(search).get('provider') === PREDIX
+    const isCasino = pathname === '/casino' && !isPredix
     const isInplay = pathname === '/home' || loginRoute
     const isList = isInplay || pathname.startsWith('/sport/')
     const isSportsBook = pathname === sportPath(SPORTS_BOOK_ID)
@@ -197,8 +204,8 @@ export default function Layout() {
                 <Header />
                 {!isEvent && !isRules && <MatchTicker events={events} className="m-only" />}
                 {featured && (
-                    <Link to={competitionPath(4, featured)} className="red-banner m-only">
-                        <span>{featured}</span>
+                    <Link to={competitionPath(4, featured.name)} className="red-banner m-only">
+                        <span>{featured.label}</span>
                     </Link>
                 )}
                 {!isEvent && !isRules && (
@@ -207,7 +214,7 @@ export default function Layout() {
                         {mainTab(sportPath(4), 'SPORTS', pathname.startsWith('/sport/') && !isSportsBook)}
                         {mainTab('/casino', 'CASINO', isCasino)}
                         {mainTab(sportPath(SPORTS_BOOK_ID), 'SPORTS BOOK', isSportsBook, SPORTS_BOOK_ID)}
-                        {mainTab(sportPath(PREDIX_ID), 'PREDIX', false, PREDIX_ID)}
+                        {mainTab(sportPath(PREDIX_ID), 'PREDIX', isPredix, PREDIX_ID)}
                         {mainTab('/others', 'OTHERS', pathname === '/others')}
                     </nav>
                 )}
@@ -232,9 +239,9 @@ export default function Layout() {
                         })}
                     </nav>
                 )}
-                <nav className="top-nav d-only" aria-label="Main">
+                <nav className="top-nav scroll-x d-only" aria-label="Main">
                     <Link to="/home">HOME</Link>
-                    {featured && <Link to={competitionPath(4, featured)} className="fade">{featured}</Link>}
+                    {featured && <Link to={competitionPath(4, featured.name)} className="fade">{featured.label}</Link>}
                     {SPORTS.slice(0, 5).map(topLink)}
                     <Link to="/casino">Casino</Link>
                     <Link to={sportPath(SPORTS_BOOK_ID)} onClick={guardSport(SPORTS_BOOK_ID)}>Sports Book</Link>
@@ -243,12 +250,13 @@ export default function Layout() {
             </header>
 
             <div className="shell">
-                <Sidebar events={events} />
+                <Sidebar events={events} tables={tables ?? NO_TABLES} />
                 <main className="content">
                     <Outlet />
                 </main>
             </div>
             <Footer />
+            {signedIn && <WhatsAppChat />}
 
             {modal && (
                 <AuthModal

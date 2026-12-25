@@ -30,6 +30,10 @@ SPORTS = [
     (99992, "Genius"),
     (7522, "Basketball"),
     (7511, "Baseball"),
+    (99995, "Table Tennis"),
+    (99996, "Volleyball"),
+    (99997, "Ice Hockey"),
+    (99985, "Futsal"),
 ]
 SPORT_NAMES = dict(SPORTS)
 
@@ -44,6 +48,12 @@ FORMATS = {
     "basketball": {"hours": 2.5, "draw": False},
     "baseball": {"hours": 3.5, "draw": False},
     "kabaddi": {"hours": 1, "draw": False},
+    "tabletennis": {"hours": 1, "draw": False},
+    "volleyball": {"hours": 2, "draw": False},
+    "hockey": {"hours": 2.5, "draw": True},
+    "futsal": {"hours": 1.5, "draw": True},
+    # One name, no teams: listed without prices
+    "single": {"hours": 24, "draw": False},
 }
 CRICKET_FORMATS = {"test", "odi", "t20", "t10"}
 
@@ -163,7 +173,83 @@ FIXTURES = [
     # ---- Baseball ----
     (7511, "Los Angeles Dodgers", "New York Yankees", "MLB World Series", "baseball", 1, "O"),
     (7511, "Houston Astros", "Texas Rangers", "MLB World Series", "baseball", -0.5, "O"),
+
+    # Event ids are positions in this list and open bets point at them:
+    # add new fixtures at the end only.
+
+    # ---- Big Bash League ----
+    (4, "Melbourne Renegades", "Hobart Hurricanes", "Twenty20 Big Bash", "t20", -0.8, "OFBT"),
+    (4, "Sydney Sixers", "Brisbane Heat", "Twenty20 Big Bash", "t20", 6.5, "OFBT"),
+    (4, "Perth Scorchers", "Melbourne Stars", "Twenty20 Big Bash", "t20", 11, "OFBT"),
+    (4, "Adelaide Strikers", "Sydney Thunder", "Twenty20 Big Bash", "t20", 25, "OFB"),
+
+    # ---- Table Tennis ----
+    (99995, "T Holik", "A Bayer", "Czech Liga Pro", "tabletennis", -0.2, "O"),
+    (99995, "M Parizek", "J Medek", "Czech Liga Pro", "tabletennis", 0.5, "O"),
+    (99995, "J Skvrna", "J Krupnik", "Czech Liga Pro", "tabletennis", 1.5, "O"),
+    (99995, "M Holub", "R Vavricka", "International / TT Cup", "tabletennis", 0.8, "O"),
+    (99995, "P Zmuda", "J Stolfa", "International / TT Cup", "tabletennis", 2.5, "O"),
+    (99995, "M Piecowski", "R Stapor", "International / TT Elite Series", "tabletennis", -0.4, "O"),
+    (99995, "F Mandrysz", "P Jokiel", "International / TT Elite Series", "tabletennis", 3, "O"),
+
+    # ---- Volleyball ----
+    (99996, "Zenit Kazan", "Dynamo Moscow", "Russia / Superliga", "volleyball", -0.6, "OT"),
+    (99996, "Lokomotiv Novosibirsk", "Belogorie", "Russia / Superliga", "volleyball", 2, "O"),
+    (99996, "Perugia", "Trentino", "Italy / Superlega", "volleyball", 3.5, "OT"),
+    (99996, "Vojvodina", "Partizan", "Serbia / Superliga", "volleyball", 5, "O"),
+
+    # ---- Ice Hockey ----
+    (99997, "HIFK", "Tappara", "Finland / Liiga", "hockey", -0.5, "OT"),
+    (99997, "Ilves", "TPS", "Finland / Liiga", "hockey", 1.5, "O"),
+    (99997, "Sparta Praha", "Kometa Brno", "Czech Republic / Extraliga", "hockey", 3, "O"),
+    (99997, "Toronto Maple Leafs", "Montreal Canadiens", "NHL", "hockey", 12, "OT"),
+    (99997, "Boston Bruins", "New York Rangers", "NHL", "hockey", 13, "OT"),
+
+    # ---- Futsal ----
+    (99985, "Sinara", "Gazprom Yugra", "Russia / Superliga", "futsal", -0.3, "O"),
+    (99985, "KPRF", "Tyumen", "Russia / Superliga", "futsal", 2, "O"),
+    (99985, "Barcelona Futsal", "Inter Movistar", "Spain / Primera Division", "futsal", 6, "O"),
+
+    # ---- More tournaments for sports that had only one or two ----
+    (7522, "Alvark Tokyo", "Kobe Storks", "Japan / B1 League", "basketball", 1.2, "O"),
+    (7522, "Fenerbahce", "Anadolu Efes", "Turkiye / Super Lig", "basketball", 4, "O"),
+    (7522, "Hapoel Tel Aviv", "Hapoel Galil Elyon", "Israel / Super League", "basketball", -0.2, "O"),
+    (7511, "Tigres del Licey", "Aguilas Cibaenas", "Dominican Republic / LIDOM", "baseball", 3, "O"),
+    (7511, "Leones del Caracas", "Navegantes", "Venezuela / LVBP", "baseball", 5, "O"),
+
+    # ---- Listed by name, no market yet ----
+    (2378961, "Assembly Election", "", "Others", "single", 24 * 14, ""),
+    (99991, "Binary", "", "Others", "single", -0.5, ""),
 ]
+
+# ---- Racing -------------------------------------------------------------
+# One event per race, named after its meeting as the exchange does; the player
+# site groups them by country and meeting. (sport_id, country, course, code in
+# the name, first race in hours from the block start, minutes between races,
+# races, distances, TV)
+RACE_ID_BASE = 33_600_000
+RACE_SPORTS = {7, 4339}
+RACE_SECONDS = 4 * 60
+MEETINGS = [
+    (7, "GB", "Lingfield", "", 0.4, 35, 10, ["1m2f Hcap", "6f Nov Stks", "7f Hcap", "1m4f Hcap"], True),
+    (7, "GB", "Wetherby", "", 1.0, 35, 9, ["2m Nov Hrd", "2m3f Hcap Chs", "3m Hcap Hrd"], True),
+    (7, "FR", "Cagnes-sur-Mer", "FRA", 0.6, 35, 9, ["2m3f Chs", "2m1f Hrd", "1m5f Stks"], True),
+    (7, "FR", "Pau", "FRA", 2.5, 30, 8, ["2m2f Hrd", "2m5f Chs"], False),
+    (7, "AU", "Randwick", "AUS", 0.2, 40, 10, ["R 1400m Hcap", "R 1100m Mdn", "R 1600m Hcap"], True),
+    (7, "AU", "Morphettville", "AUS", 0.5, 40, 8, ["R 1200m Hcap", "R 1550m 3yo"], False),
+    (7, "ZA", "Greyville", "RSA", 1.4, 35, 9, ["1m Hcap", "7f Mdn", "1m2f Hcap"], False),
+    (7, "US", "Gulfstream Park", "US", 4.0, 32, 10, ["6f Claim", "1m Allw", "5f Mdn"], True),
+    (4339, "AU", "Sandown Park", "AUS", 0.1, 18, 24, ["515m Gr5", "595m Mixed"], True),
+    (4339, "AU", "Angle Park", "AUS", 0.25, 20, 20, ["530m Gr5", "342m Mdn"], False),
+    (4339, "GB", "Sheffield", "", 0.3, 16, 28, ["500m A4", "480m A6", "280m D3"], True),
+    (4339, "GB", "Nottingham", "", 0.4, 17, 25, ["480m A5", "500m A3"], False),
+    (4339, "GB", "Central Park", "", 2.0, 16, 22, ["491m A7", "277m D2"], False),
+]
+RUNNER_FIRST = ["Silver", "Royal", "Midnight", "Golden", "Lucky", "Desert", "River", "Storm", "Proud", "Quiet",
+                "Brave", "Northern", "Scarlet", "Wild", "Little", "Crystal"]
+RUNNER_LAST = ["Arrow", "Promise", "Dancer", "Star", "Legend", "Whisper", "Flame", "Echo", "Prince", "Lady",
+               "Runner", "Shadow", "Spirit", "Comet", "Fortune", "Melody"]
+IST_OFFSET = 5.5 * 3600
 
 # Seconds per ball (Test matches move slower so an innings lasts the 6-hour
 # block), and per-over run rate / wicket chance, by cricket format
@@ -232,7 +318,7 @@ class MockFeed(MarketFeed):
                 "event_id": EVENT_ID_BASE + i,
                 "sport_id": sport_id,
                 "sport_name": SPORT_NAMES[sport_id],
-                "name": f"{home} v {away}",
+                "name": f"{home} v {away}" if away else home,
                 "home": home,
                 "away": away,
                 "runners": [home, "The Draw", away] if draw else [home, away],
@@ -247,8 +333,43 @@ class MockFeed(MarketFeed):
                     "bookmaker": "B" in flags,
                     "premium": "P" in flags,
                     "tv": "T" in flags,
+                    # Real matches have a toss market until they start
+                    "toss": (fmt in CRICKET_FORMATS and fmt != "t10" and start > now
+                             and "O" in flags and "B" in flags and "SRL" not in comp),
                 },
             })
+        return out + self._races(now)
+
+    def _races(self, now: float) -> list[dict]:
+        out = []
+        for m, (sport_id, country, course, code, first_h, gap, count, distances, tv) in enumerate(MEETINGS):
+            for n in range(count):
+                start = _block_start(now) + first_h * 3600 + n * gap * 60
+                eid = RACE_ID_BASE + m * 100 + n
+                day = datetime.fromtimestamp(start + IST_OFFSET, timezone.utc)
+                meeting = f"{course}{f' ({code})' if code else ''} {_ordinal(day.day)} {day.strftime('%b')}"
+                rng = random.Random(f"race-{eid}")
+                field = 6 if sport_id == 4339 else rng.randint(6, 10)
+                names = [f"{a} {b}" for a, b in zip(rng.sample(RUNNER_FIRST, field), rng.sample(RUNNER_LAST, field))]
+                out.append({
+                    "event_id": eid,
+                    "sport_id": sport_id,
+                    "sport_name": SPORT_NAMES[sport_id],
+                    "name": meeting,
+                    "home": meeting,
+                    "away": "",
+                    "runners": names,
+                    "competition": meeting,
+                    "country_code": country,
+                    "race": distances[n % len(distances)],
+                    "format": "race",
+                    "start": start,
+                    "open_date": _iso(start),
+                    "inplay": start <= now < start + RACE_SECONDS,
+                    "over": now >= start + RACE_SECONDS,
+                    "flags": "R",
+                    "badges": {"fancy": False, "bookmaker": False, "premium": False, "tv": tv, "toss": False},
+                })
         return out
 
     # ---- prices ---------------------------------------------------------
@@ -256,7 +377,9 @@ class MockFeed(MarketFeed):
     def _probabilities(self, fx: dict, now: float) -> list[float]:
         rng = random.Random(f"p-{fx['event_id']}")
         a = rng.uniform(0.18, 0.82)
-        if len(fx["runners"]) == 3:
+        if fx["format"] == "race":
+            base = [rng.uniform(0.4, 3) ** 2 for _ in fx["runners"]]
+        elif len(fx["runners"]) == 3:
             d = rng.uniform(0.08, 0.32)
             base = [a * (1 - d), d, (1 - a) * (1 - d)]
         else:
@@ -471,8 +594,23 @@ class MockFeed(MarketFeed):
                     goals[r.random() < 0.5] += 1
             status = "HT" if 45 <= minutes < 60 else f"{max(1, clock)}'"
             return {"type": "football", "home": str(goals[0]), "away": str(goals[1]), "status": status}
-        # basketball, baseball, kabaddi: running points total
-        per_min = {"basketball": 1.6, "baseball": 0.06, "kabaddi": 0.9}.get(fmt, 1)
+        if fmt in ("tabletennis", "volleyball"):
+            # Best of five sets, about three points a minute
+            target, points = (11, minutes * 3) if fmt == "tabletennis" else (25, minutes * 2)
+            sets, r = [[0, 0]], random.Random(f"{eid}-pts")
+            for _ in range(points):
+                cur = sets[-1]
+                cur[r.random() < 0.5] += 1
+                if max(cur) >= target and abs(cur[0] - cur[1]) >= 2:
+                    if len(sets) == 5:
+                        break
+                    sets.append([0, 0])
+            return {"type": fmt,
+                    "home": " ".join(str(s[0]) for s in sets),
+                    "away": " ".join(str(s[1]) for s in sets),
+                    "status": f"Set {len(sets)}"}
+        # basketball, baseball, kabaddi, ice hockey, futsal: running total
+        per_min = {"basketball": 1.6, "baseball": 0.06, "kabaddi": 0.9, "hockey": 0.04, "futsal": 0.08}.get(fmt, 1)
         r = random.Random(f"pts-{eid}")
         home = int(minutes * per_min * r.uniform(0.85, 1.15))
         away = int(minutes * per_min * r.uniform(0.85, 1.15))
@@ -493,10 +631,11 @@ class MockFeed(MarketFeed):
             "exposure": 0,
             "odds": self._list_odds(fx, now),
             "source": "mock",
+            "country_code": fx.get("country_code"),
         }
 
     def sports(self) -> list[dict]:
-        fixtures = self._fixtures(time.time())
+        fixtures = [f for f in self._fixtures(time.time()) if not f.get("over")]
         live_counts = {
             4: (88, 34),       # Cricket
             1: (112, 24),     # Football
@@ -514,7 +653,8 @@ class MockFeed(MarketFeed):
     def events(self, sport_id: Optional[int] = None, inplay_only: bool = False) -> list[dict]:
         now = time.time()
         fixtures = [f for f in self._fixtures(now)
-                    if (sport_id is None or f["sport_id"] == sport_id) and (f["inplay"] or not inplay_only)]
+                    if (sport_id is None or f["sport_id"] == sport_id) and (f["inplay"] or not inplay_only)
+                    and not f.get("over")]
         # Show in-play matches first, preserving live fixture sequence
         fixtures.sort(key=lambda f: not f["inplay"])
         return [self._public(f, now) for f in fixtures]
@@ -532,8 +672,14 @@ class MockFeed(MarketFeed):
             markets["match_odds"] = {"id": f"{fx['event_id']}-mo", "name": "Match Odds", "status": "OPEN",
                                      "min": 100, "max": 200000,
                                      "runners": self._runner_prices(fx, now, depth=3)}
+        if fx["format"] == "race":
+            # Betting stops at the off
+            markets["match_odds"] = {"id": f"{fx['event_id']}-win", "name": fx["race"],
+                                     "status": "SUSPENDED" if fx["start"] <= now else "OPEN",
+                                     "min": 100, "max": 5000,
+                                     "runners": self._runner_prices(fx, now, depth=3)}
         cricket = fx["format"] in CRICKET_FORMATS
-        if fx["inplay"]:
+        if fx["inplay"] and fx["format"] not in ("race", "single"):
             detail["score"] = self._cricket_score(fx, now) if cricket else self._ball_game_score(fx, now)
         if "B" in fx["flags"]:
             ball_running = cricket and fx["inplay"] and now % 30 < 5
@@ -544,6 +690,10 @@ class MockFeed(MarketFeed):
                 "runners": [{"name": name, "back": round((0.99 / p - 1) * 100), "lay": round((0.99 / p - 1) * 100) + 2}
                             for name, p in zip(fx["runners"], self._probabilities(fx, now))],
             }
+        if fx["badges"]["toss"]:
+            markets["toss"] = {"id": f"{fx['event_id']}-ts", "name": "Toss", "status": "OPEN",
+                               "min": 100, "max": 500000,
+                               "runners": [{"name": name, "back": 98, "lay": 0} for name in (fx["home"], fx["away"])]}
         if cricket and "F" in fx["flags"] and detail["score"]:
             markets["fancy"], markets["last_digit"] = self._fancy(fx, detail["score"], now)
         detail["markets"] = markets

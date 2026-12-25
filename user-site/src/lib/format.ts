@@ -56,6 +56,12 @@ export function fmtSlashDate(iso: string, seconds = false): string {
     return p ? `${p.day}/${p.mm}/${p.year} ${p.hour}:${p.minute}${seconds ? `:${p.second}` : ''}` : ''
 }
 
+// "17:00", a race's start time
+export function fmtTime(iso: string): string {
+    const p = istParts(iso)
+    return p ? `${p.hour}:${p.minute}` : ''
+}
+
 // 500000 -> "500k", the bookmaker limit under a rate
 export function fmtK(value: number): string {
     return value >= 1000 ? `${fmtPrice(value / 1000)}k` : String(value)

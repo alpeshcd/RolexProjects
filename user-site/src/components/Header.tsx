@@ -88,7 +88,7 @@ function Search() {
                 />
             )}
             <button type="button" className="search-btn" onClick={() => (open ? close() : setOpen(true))} aria-label={open ? 'Close search' : 'Search matches'}>
-                <Icon name="zoom" size={26} className="d-only" />
+                <Icon name="zoom" size={24} className="d-only" />
                 <Icon name="search" size={15} className="m-only" />
             </button>
             {open && text && (
@@ -119,7 +119,7 @@ export default function Header() {
                 <Icon name="home" size={26} />
             </Link>
             <Link to="/home" className="brand" aria-label="Home">
-                <Logo brand={portal?.brand_name} height={56} />
+                <Logo brand={portal?.brand_name} height={60} />
             </Link>
             <Search />
             <Link to="/rules" className="topbar-rules d-only">Rules</Link>

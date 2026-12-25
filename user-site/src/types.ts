@@ -48,6 +48,8 @@ export interface Badges {
     bookmaker: boolean
     premium: boolean
     tv: boolean
+    // A toss market is open; feeds without one leave it out
+    toss?: boolean
 }
 
 export interface ExchangeEvent {
@@ -63,6 +65,8 @@ export interface ExchangeEvent {
     odds: (OddsSlot | null)[]
     // "mock" while the live feed is unavailable: demo prices
     source?: string
+    // Two letters, on racing events
+    country_code?: string | null
 }
 
 export type MarketStatus = 'OPEN' | 'SUSPENDED' | 'BALL_RUNNING' | string
@@ -139,6 +143,7 @@ export interface EventDetail extends ExchangeEvent {
     markets: {
         match_odds: MatchOddsMarket | null
         bookmaker: BookmakerMarket | null
+        toss?: BookmakerMarket | null
         fancy: FancyLine[]
         last_digit: unknown | null
     }
