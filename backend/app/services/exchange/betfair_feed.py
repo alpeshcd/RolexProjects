@@ -645,13 +645,16 @@ class BetfairFeed(MarketFeed):
                 mo_runners = detail["markets"]["match_odds"]["runners"]
                 bm_runners = []
                 for r in mo_runners:
-                    back_price = r["back"][0]["price"] if r["back"] else 2.0
-                    back_pct = round((back_price - 1) * 100)
-                    lay_pct = back_pct + 2
+                    # 0 is a closed rate: a side nobody offers on the exchange
+                    # has no real price, so no bet is taken on it here either
+                    back_pct = round((r["back"][0]["price"] - 1) * 100) if r["back"] else 0
+                    lay_pct = round((r["lay"][0]["price"] - 1) * 100) if r["lay"] else 0
                     bm_runners.append({
                         "name": r["name"],
                         "back": back_pct,
-                        "lay": lay_pct,
+                        # Two over back, but never cheaper than the exchange's own
+                        # lay: before a market fills up that can be far away
+                        "lay": max(back_pct + 2, lay_pct) if back_pct and lay_pct else 0,
                     })
                 detail["markets"]["bookmaker"] = {
                     "id": f"{event_id}-bm",
