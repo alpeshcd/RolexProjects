@@ -11,11 +11,12 @@ outside /api/v1 at the base URL we hand the platform.
 """
 import logging
 from typing import List, Optional
+from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_player_optional
+from app.api.deps import get_player, get_player_optional
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.user import User
@@ -23,9 +24,13 @@ from app.schemas.casino import (
     CasinoIntegrationStatus,
     CasinoLaunchRequest,
     CasinoLaunchResponse,
+    CasinoLeaveRequest,
+    CasinoPlayerWallet,
+    CasinoPlaySession,
     CasinoTable,
 )
-from app.services.casino.catalog import get_catalog
+from app.services.casino import transfer
+from app.services.casino.catalog import StudioCatalog, get_catalog
 from app.services.casino.platform import CasinoPlatformError, get_platform
 
 logger = logging.getLogger(__name__)
@@ -66,6 +71,7 @@ def get_casino_tables(
 @router.post("/launch", response_model=CasinoLaunchResponse)
 def launch_casino_table(
     req: CasinoLaunchRequest,
+    origin: Optional[str] = Header(None),
     user: Optional[User] = Depends(get_player_optional),
     db: Session = Depends(get_db),
 ):
@@ -74,13 +80,73 @@ def launch_casino_table(
     On the live catalog this asks the platform for a launch URL, which creates
     the player there on the fly, and records the `player_session_token` the
     platform will quote back to us on every wallet call for this session.
+
+    On the transfer-wallet catalog `amount` moves from the balance into the
+    game, unless the player already has one open.
     """
+    catalog = get_catalog()
+    if isinstance(catalog, StudioCatalog):
+        if not user:
+            raise HTTPException(status_code=401, detail="Please log in to play this game")
+        try:
+            table = catalog.table(req.table_id)
+            opened = transfer.launch(db, user.id, table, req.amount, req.platform, home_url(db, origin))
+        except CasinoPlatformError as exc:
+            logger.warning("Casino launch of %s for client %s: %s", req.table_id, user.id, exc)
+            raise HTTPException(status_code=exc.status or 502, detail=str(exc))
+        return CasinoLaunchResponse(table_id=table["id"], table_name=table["name"], provider=table["provider"], **opened)
     try:
-        return CasinoLaunchResponse(**get_catalog().launch(db, user, req.table_id))
+        return CasinoLaunchResponse(**catalog.launch(db, user, req.table_id))
     except CasinoPlatformError as exc:
         status = exc.status if exc.status in (401, 404) else 502
         logger.error("Casino launch failed for table %s: %s", req.table_id, exc)
         raise HTTPException(status_code=status, detail=str(exc))
+
+
+def home_url(db: Session, origin: Optional[str]) -> Optional[str]:
+    """Where a game's own exit button goes: the lobby of the site the player
+    is on, when that is one of our portals."""
+    from app.services.exchange.accounts import find_portal
+
+    site = urlsplit(origin or "")
+    if site.scheme == "https" and site.hostname and find_portal(db, site.hostname):
+        return f"https://{site.netloc}/casino"
+    return settings.CASINO_RETURN_URL if settings.CASINO_RETURN_URL.startswith("https://") else None
+
+
+def play_session(row) -> CasinoPlaySession:
+    return CasinoPlaySession(
+        reference=row.reference, game_id=row.game_id, game_name=row.game_name, amount=row.amount_in,
+        status=row.status, amount_out=row.amount_out if row.credited_at else None,
+    )
+
+
+@router.get("/wallet", response_model=CasinoPlayerWallet)
+def casino_player_wallet(user: Optional[User] = Depends(get_player_optional), db: Session = Depends(get_db)):
+    """Whether a game needs an amount, and the money this player has in one."""
+    if (settings.CASINO_PROVIDER or "").lower() != "transfer":
+        return CasinoPlayerWallet(mode="direct")
+    session = transfer.active_session(db, user.id) if user else None
+    return CasinoPlayerWallet(
+        mode="transfer",
+        min_amount=settings.CASINO_BUYIN_MIN,
+        max_amount=settings.CASINO_BUYIN_MAX,
+        session=play_session(session) if session else None,
+        in_review=[play_session(r) for r in transfer.sessions_in_review(db, user.id)] if user else [],
+    )
+
+
+@router.post("/leave", response_model=Optional[CasinoPlaySession])
+def leave_casino_game(req: CasinoLeaveRequest, user: User = Depends(get_player), db: Session = Depends(get_db)):
+    """The player left the game: what is in it goes back to the balance.
+
+    null when there was nothing to close. A session that comes back `closing`
+    or `review` is paid back later, by the webhook or the background check.
+    """
+    if (settings.CASINO_PROVIDER or "").lower() != "transfer":
+        return None
+    row = transfer.leave(db, user.id, req.reference)
+    return play_session(row) if row else None
 
 
 @router.get("/status", response_model=CasinoIntegrationStatus)
@@ -89,6 +155,21 @@ def casino_status():
 
     Reports whether the credentials are in place, never what they are.
     """
+    if (settings.CASINO_PROVIDER or "").lower() == "transfer":
+        catalog = get_catalog()
+        try:
+            games = len(catalog.tables())
+        except CasinoPlatformError:
+            games = 0
+        return CasinoIntegrationStatus(
+            provider="transfer",
+            wallet_model="transfer",
+            platform_configured=True,
+            api_key_configured=True,
+            wallet_base_path=f"{settings.API_V1_STR}/casino/webhook",
+            games_cached=games,
+            last_error=catalog.last_error,
+        )
     platform = get_platform()
     games = 0
     if (settings.CASINO_PROVIDER or "").lower() == "live":
@@ -116,6 +197,11 @@ def casino_status():
 def refresh_casino_games():
     """Re-read the platform's games list now, instead of waiting for the cache
     to lapse. The spec asks for this once or twice a day."""
+    if isinstance(get_catalog(), StudioCatalog):
+        try:
+            return get_catalog().refresh()
+        except CasinoPlatformError as exc:
+            raise HTTPException(status_code=502, detail=str(exc))
     if (settings.CASINO_PROVIDER or "").lower() != "live":
         return get_catalog().tables()
     try:

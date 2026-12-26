@@ -12,6 +12,8 @@ CasinoTransaction  every applied debit/credit, keyed by the platform's
                    `transaction_id` so a replay can never move money twice.
 CasinoBet          the bets the platform reports with each round, kept for the
                    panel's casino report and for reconciliation.
+CasinoGameSession  one buy-in on the transfer-wallet Casino API: the amount a
+                   player took into a game and the amount that came back.
 """
 from datetime import datetime
 
@@ -183,3 +185,46 @@ class CasinoBet(Base):
     placed_at = Column(DateTime, nullable=True)
     settled_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class CasinoGameSession(Base):
+    """One game session on the transfer-wallet Casino API.
+
+    The row is written together with the player's debit, before the API is
+    called, so money that has left the balance always has a row saying where
+    it is. `credited_at` is set in the same transaction that pays `amount_out`
+    back; it is what makes that happen exactly once.
+    """
+    __tablename__ = "casino_game_sessions"
+    __table_args__ = (Index("ix_casino_game_sessions_user_status", "user_id", "status"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    # Our debit id, sent as `reference`: a retry returns the same session
+    reference = Column(String(64), unique=True, index=True, nullable=False)
+    # Theirs; empty until the API has answered
+    session_id = Column(String(100), unique=True, index=True, nullable=True)
+
+    user_id = Column(Integer, ForeignKey("users.id"), index=True, nullable=False)
+    player_id = Column(String(64), index=True, nullable=False)
+    username = Column(String(50), index=True, nullable=True)
+    domain = Column(String(100), index=True, nullable=True)
+
+    game_id = Column(String(200), nullable=False)
+    game_name = Column(String(200), nullable=True)
+    provider = Column(String(100), nullable=True)
+    currency = Column(String(3), default="INR")
+
+    amount_in = Column(Float, default=0.0, nullable=False)
+    amount_out = Column(Float, nullable=True)
+
+    # opening, open, closing, review, closed, failed
+    status = Column(String(10), default="opening", index=True, nullable=False)
+    close_reason = Column(String(30), nullable=True)
+    last_error = Column(String(300), nullable=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    opened_at = Column(DateTime, nullable=True)
+    # The player left, so the session has to be closed on their side too
+    close_requested_at = Column(DateTime, nullable=True)
+    checked_at = Column(DateTime, nullable=True)
+    credited_at = Column(DateTime, nullable=True)

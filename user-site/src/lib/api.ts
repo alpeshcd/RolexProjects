@@ -2,7 +2,9 @@ import type {
     Account,
     Bet,
     CasinoLaunch,
+    CasinoPlaySession,
     CasinoTable,
+    CasinoWallet,
     EventDetail,
     ExchangeEvent,
     LoginResponse,
@@ -118,6 +120,12 @@ export const api = {
     statement: (query: { start_date?: string; end_date?: string }) => request<StatementRow[]>('/statement', { query }),
 
     casinoTables: () => request<CasinoTable[]>('/casino/tables'),
-    casinoLaunch: (table_id: string) =>
-        request<CasinoLaunch>('/casino/launch', { method: 'POST', body: { table_id } }),
+    casinoWallet: () => request<CasinoWallet>('/casino/wallet'),
+    casinoLaunch: (table_id: string, amount?: number) =>
+        request<CasinoLaunch>('/casino/launch', {
+            method: 'POST',
+            body: { table_id, amount, platform: window.matchMedia('(max-width: 768px)').matches ? 'mobile' : 'web' },
+        }),
+    casinoLeave: (reference: string) =>
+        request<CasinoPlaySession | null>('/casino/leave', { method: 'POST', body: { reference } }),
 }

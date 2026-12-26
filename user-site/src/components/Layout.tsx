@@ -8,6 +8,7 @@ import { usePolling } from '../lib/usePolling'
 import type { CasinoTable, ExchangeEvent } from '../types'
 import AuthModal, { type AuthMode } from './AuthModal'
 import Footer from './Footer'
+import GameMoney from './GameMoney'
 import Header from './Header'
 import Icon from './icons'
 import MatchTicker from './MatchTicker'
@@ -252,6 +253,7 @@ export default function Layout() {
             <div className="shell">
                 <Sidebar events={events} tables={tables ?? NO_TABLES} />
                 <main className="content">
+                    <GameMoney toast={toast} />
                     <Outlet />
                 </main>
             </div>

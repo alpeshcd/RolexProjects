@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from app.core.config import settings
@@ -25,6 +26,15 @@ async def lifespan(app: FastAPI):
             get_feed()
         except Exception:
             logging.getLogger(__name__).exception("Sportsbook feed failed to start")
+    # Money taken into a casino game is followed up even with nobody on the site
+    if settings.CASINO_PROVIDER.lower() == "transfer":
+        from app.services.casino.studio_client import get_client
+        from app.services.casino.transfer import start_reconciler
+        try:
+            get_client()
+            start_reconciler()
+        except Exception:
+            logging.getLogger(__name__).exception("Casino session check failed to start")
     yield
 
 
@@ -35,6 +45,9 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc"
 )
+
+# The match lists are polled every few seconds and shrink to about a tenth
+app.add_middleware(GZipMiddleware, minimum_size=2000)
 
 # CORS middleware
 app.add_middleware(

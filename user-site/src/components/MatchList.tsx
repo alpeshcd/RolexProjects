@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { fmtEventDate, fmtPrice } from '../lib/format'
-import { sportIcon, sportPath } from '../lib/nav'
+import { BINARY_ID, sportIcon, sportPath } from '../lib/nav'
 import { usePolling } from '../lib/usePolling'
 import type { ExchangeEvent, PriceSize } from '../types'
 import Icon from './icons'
@@ -50,6 +50,7 @@ function EventRow({ event, pinned, onPin, showSport }: { event: ExchangeEvent; p
                     <span className="ev-slash"> / </span>
                     <span className="ev-date">{fmtEventDate(event.open_date)}</span>
                 </Link>
+                {event.sport_id === BINARY_ID && <Link to={`/event/${id}`} className="ev-click" tabIndex={-1} aria-hidden="true">☚ Click here</Link>}
                 <div className="ev-icons">
                     {event.inplay && <span title="In play"><i className="live-dot" /></span>}
                     {badges.tv && <span title="Live TV"><Icon name="tv" size={15} /></span>}
@@ -126,9 +127,11 @@ export default function MatchList({ sportId, inplay, boxed }: Props) {
                 (!premium || e.badges.premium),
         )
         const pinRank = (e: ExchangeEvent) => (pins.includes(e.event_id) ? 0 : 1)
+        // With every sport in one list, cricket comes first
+        const sportRank = (e: ExchangeEvent) => (e.sport_id === 4 ? 0 : 1)
         return list.sort(
             (a, b) =>
-                (viewBy === 'COMPETITIONS' ? a.competition.localeCompare(b.competition) : pinRank(a) - pinRank(b)) ||
+                (viewBy === 'COMPETITIONS' ? a.competition.localeCompare(b.competition) : pinRank(a) - pinRank(b) || sportRank(a) - sportRank(b)) ||
                 Date.parse(a.open_date) - Date.parse(b.open_date),
         )
     }, [data, sportId, competition, live, virtual, premium, viewBy, pins])

@@ -32,6 +32,7 @@ from typing import Any, Callable, Optional
 
 from app.core.config import settings
 from app.services.exchange.feed import MarketFeed
+from app.services.exchange.sport_ids import OTHER_ID, menu_sport, sport_name
 from app.services.sportsbook.client import SportsbookClient, SportsbookError
 from app.services.sportsbook.stream import BookStore, StreamWorker
 
@@ -341,10 +342,11 @@ class SportsbookFeed(MarketFeed):
         return [slot(teams[0]), slot(draw) if draw else None, slot(teams[1]) if len(teams) > 1 else None]
 
     def _public(self, ev: dict, odds: Optional[list] = None) -> dict:
+        sport_id = menu_sport(_int_id(ev.get("sportId")) or 0)
         return {
             "event_id": _int_id(ev["eventId"]),
-            "sport_id": _int_id(ev.get("sportId")) or 0,
-            "sport_name": ev.get("sportName") or "",
+            "sport_id": sport_id,
+            "sport_name": sport_name(sport_id, ev.get("sportName") or ""),
             "name": ev.get("name") or "",
             "competition": ev.get("competitionName") or "",
             "open_date": ev.get("startTime") or "",
@@ -371,19 +373,23 @@ class SportsbookFeed(MarketFeed):
         except SportsbookError as exc:
             logger.error("Sportsbook sports unavailable: %s", exc)
             return []
-        out = []
+        # Several of the feed's sports can share a menu (Rugby, Other)
+        out: dict[int, dict] = {}
         for s in sports:
-            sid = _int_id(s.get("sportId"))
-            if sid is None:
+            feed_id = _int_id(s.get("sportId"))
+            if feed_id is None:
                 continue
+            sid = menu_sport(feed_id)
             mine = [e for e in events if str(e.get("sportId")) == str(s["sportId"])]
-            out.append({
+            row = out.setdefault(sid, {
                 "id": sid,
-                "name": s.get("name") or "",
-                "event_count": len(mine),
-                "inplay_count": sum(1 for e in mine if e.get("inPlay")),
+                "name": "Other" if sid == OTHER_ID else sport_name(sid, s.get("name") or ""),
+                "event_count": 0,
+                "inplay_count": 0,
             })
-        return out
+            row["event_count"] += len(mine)
+            row["inplay_count"] += sum(1 for e in mine if e.get("inPlay"))
+        return list(out.values())
 
     def events(self, sport_id: Optional[int] = None, inplay_only: bool = False) -> list[dict]:
         try:
@@ -392,7 +398,7 @@ class SportsbookFeed(MarketFeed):
             logger.error("Sportsbook events unavailable: %s", exc)
             return []
         events = [e for e in events
-                  if (sport_id is None or str(e.get("sportId")) == str(sport_id))
+                  if (sport_id is None or menu_sport(_int_id(e.get("sportId")) or 0) == menu_sport(sport_id))
                   and (e.get("inPlay") or not inplay_only)]
         events.sort(key=lambda e: (not e.get("inPlay"), e.get("startTime") or ""))
 

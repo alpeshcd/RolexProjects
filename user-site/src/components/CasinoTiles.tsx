@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { tablePath } from '../lib/nav'
 import { rememberTile } from '../lib/recents'
 import type { CasinoTable } from '../types'
@@ -9,8 +9,9 @@ import GameArt from './GameArt'
 // there first. `plain` leaves out the name strip under the picture.
 export function GameTile({ table, section, plain = false }: { table: CasinoTable; section: string; plain?: boolean }) {
     const [broken, setBroken] = useState(false)
+    const { pathname, search } = useLocation()
     return (
-        <Link to={tablePath(table.id)} className="game-tile" aria-label={table.name} onClick={() => rememberTile(section, table.id)}>
+        <Link to={tablePath(table.id)} state={{ from: pathname + search }} className="game-tile" aria-label={table.name} onClick={() => rememberTile(section, table.id)}>
             {table.image && !broken ? (
                 <img src={table.image} alt="" loading="lazy" onError={() => setBroken(true)} />
             ) : (

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 from app.api.deps import get_current_user
-from app.api.v1.endpoints import auth, users, dashboard, global_search, accounts, deposits, withdrawals, statements, exchange, exchange_downline, exchange_bets, player, casino
+from app.api.v1.endpoints import auth, users, dashboard, global_search, accounts, deposits, withdrawals, statements, exchange, exchange_downline, exchange_bets, player, casino, casino_webhook
 
 api_router = APIRouter()
 
@@ -27,6 +27,8 @@ api_router.include_router(player.router, prefix="/player", tags=["Player Site"])
 # Live Casino endpoints (tables, launch session, webhooks)
 api_router.include_router(casino.router, prefix="/player/casino", tags=["Casino"])
 api_router.include_router(casino.router, prefix="/exchange/casino", tags=["Casino"])
+# Called by the casino partner, signed (see casino_webhook.verified_body)
+api_router.include_router(casino_webhook.router, prefix="/casino", tags=["Casino"])
 
 
 

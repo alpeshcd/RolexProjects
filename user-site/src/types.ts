@@ -219,4 +219,27 @@ export interface CasinoLaunch {
     launch_url: string
     token: string | null
     provider: string
+    // Set when an amount was taken into the game: the session it is in
+    reference?: string | null
+    amount?: number | null
+}
+
+// Money of the player that is in a casino game
+export interface CasinoPlaySession {
+    reference: string
+    game_id: string
+    game_name: string | null
+    amount: number
+    status: 'opening' | 'open' | 'closing' | 'review' | 'closed' | 'failed'
+    // What came back; null while it has not
+    amount_out: number | null
+}
+
+export interface CasinoWallet {
+    // "transfer": an amount is taken from the balance into each game
+    mode: 'direct' | 'transfer'
+    min_amount: number
+    max_amount: number
+    session: CasinoPlaySession | null
+    in_review: CasinoPlaySession[]
 }

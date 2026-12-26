@@ -16,7 +16,8 @@ wallet service parses them with `Decimal`. Descriptive bet fields are optional
 so a missing label can never 422 a request that moves money — the amounts and
 ids that matter are required.
 """
-from typing import Dict, List, Optional
+from decimal import Decimal
+from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -38,6 +39,10 @@ class CasinoTable(BaseModel):
 class CasinoLaunchRequest(BaseModel):
     table_id: str
     provider: str = "Aura"
+    # Transfer wallet only: what the player takes into the game. Left out when
+    # they already have a game open; its balance comes along.
+    amount: Optional[Decimal] = None
+    platform: Literal["web", "mobile"] = "web"
 
 
 class CasinoLaunchResponse(BaseModel):
@@ -46,6 +51,37 @@ class CasinoLaunchResponse(BaseModel):
     launch_url: str
     token: Optional[str] = None
     provider: str
+    # Transfer wallet only: the game session and what was taken into it
+    reference: Optional[str] = None
+    amount: Optional[float] = None
+
+
+class CasinoPlaySession(BaseModel):
+    """Money of the player that is in a game (transfer wallet)."""
+    reference: str
+    game_id: str
+    game_name: Optional[str] = None
+    amount: float
+    # opening, open, closing, review, closed, failed
+    status: str
+    # Set once it is paid back to the balance
+    amount_out: Optional[float] = None
+
+
+class CasinoPlayerWallet(BaseModel):
+    """How opening a game works for this player right now."""
+    # direct: games open as they are. transfer: an amount is taken into the game.
+    mode: Literal["direct", "transfer"]
+    min_amount: float = 0.0
+    max_amount: float = 0.0
+    session: Optional[CasinoPlaySession] = None
+    # Closed games whose result the provider is still checking
+    in_review: List[CasinoPlaySession] = Field(default_factory=list)
+
+
+class CasinoLeaveRequest(BaseModel):
+    # Only close this session; left out, whichever one is open
+    reference: Optional[str] = None
 
 
 # ---- Shared wallet pieces ------------------------------------------------
@@ -270,7 +306,7 @@ class CasinoGame(BaseModel):
 
 class CasinoIntegrationStatus(BaseModel):
     """What the panel shows about the live casino link."""
-    provider: str  # mock | live
+    provider: str  # mock | live | transfer
     wallet_model: str  # exposure | seamless
     platform_configured: bool
     api_key_configured: bool

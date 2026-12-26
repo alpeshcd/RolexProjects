@@ -31,7 +31,14 @@ const ICONS = {
     politics: <><path d="M3 9l9-5 9 5zM5 9v9M10 9v9M14 9v9M19 9v9M3 20h18" /></>,
     basketball: solid('M1.500 12h21M12 1.500v21M5 4.500c4 4.500 4 10.500 0 15M19 4.500c-4 4.500-4 10.500 0 15'),
     baseball: <><path d="M5 21L17 5c1-1.500 4 .500 3 2L7 21zM4 19l3 3" /><circle cx="6" cy="7" r="3" /></>,
-    tabletennis: <><circle cx="10" cy="9" r="6" /><path d="M14 13.500l5 6M6 14l8-8" /><circle cx="19" cy="7" r="2" /></>,
+    tabletennis: (
+        <>
+            <path d="M3.700 3.900c3.600-3.300 9.600-2.700 13 .800 2.900 3 3.400 6.700 2 9.800L14.200 19c-3.100 1.300-6.900.800-9.800-2.200C1 13.300.300 7.100 3.700 3.900z" transform="translate(-1 -1)" fill="currentColor" stroke="none" />
+            <path d="M12.500 17.800l5.200-5.200" stroke="var(--icon-cut, #fff)" strokeWidth="1.500" />
+            <path d="M16 16l5 5" strokeWidth="3.600" />
+            <circle cx="20.500" cy="6" r="2.500" fill="currentColor" stroke="none" />
+        </>
+    ),
     volleyball: solid('M12 12c0-4.500 2-8 6-9.500M12 12c4 2.200 8 1.800 10.500-1M12 12c-4 2.200-5.300 6.500-4 10.500M12 12C8 9.800 4 10.500 1.500 13'),
     hockey: <><path d="M17 3l-5 13c-.500 1.500-1.500 2-3 2H4v3h6c2 0 4-1 5-3l5-14z" /><ellipse cx="18" cy="19.500" rx="3" ry="1.500" /></>,
     rugby: <><path d="M4 20C2 12 8 4 20 4c2 8-4 16-16 16zM9 15l6-6M9.500 12l2.500 2.500M12 9.500l2.500 2.500" /></>,
@@ -63,6 +70,8 @@ const ICONS = {
     spade: <path d="M12 3c3 4 8 6 8 10a4 4 0 0 1-7 2.600c.200 2.400 1 4 2.500 5.400h-7c1.500-1.400 2.300-3 2.500-5.400A4 4 0 0 1 4 13c0-4 5-6 8-10z" />,
     swap: <path d="M7 20V5M3.500 8.500L7 5l3.500 3.500M17 4v15M13.500 15.500L17 19l3.500-3.500" strokeWidth="2.400" />,
     grid: <><rect x="4" y="4" width="6" height="6" /><rect x="14" y="4" width="6" height="6" /><rect x="4" y="14" width="6" height="6" /><rect x="14" y="14" width="6" height="6" /></>,
+    bolt: <path d="M13.500 2L5 13.500h5.500L9 22l9-12h-6z" />,
+    plane: <path d="M2.500 13.500l3-1 2.500 2 4.500-2L7 6l2.500-1 7 5.500L20 9c1.500-.500 2.300 1.500.800 2.300L8 18.500H5z" />,
     chip: <><path d="M4 12a8 8 0 0 1 16 0v7H4zM2 19h20M9 12h6M12 4V2" /></>,
 } satisfies Record<string, ReactNode>
 

@@ -7,7 +7,7 @@ import Scoreboard from '../components/Scoreboard'
 import { api } from '../lib/api'
 import { useAuth } from '../auth/AuthContext'
 import { fmtAmount, fmtSlashDate } from '../lib/format'
-import { RACING } from '../lib/nav'
+import { HORSE_ID, RACING } from '../lib/nav'
 import { useIsMobile } from '../lib/useIsMobile'
 import { usePolling } from '../lib/usePolling'
 import type { Bet, Selection } from '../types'
@@ -62,7 +62,10 @@ export default function EventPage() {
     const [amounts, setAmounts] = useState<{ win: number; lose: number } | null>(null)
     const [tab, setTab] = useState<'odds' | 'bets'>('odds')
 
-    usePageTitle(event?.name ?? 'Match')
+    const race = !!event && RACING.includes(event.sport_id)
+    // "HR - RANDWICK (AUS) 26TH DEC"
+    const title = event ? `${race ? `${event.sport_id === HORSE_ID ? 'HR' : 'GR'} - ` : ''}${event.name}` : 'Match'
+    usePageTitle(title)
 
     const closeSlip = useCallback(() => {
         setSelection(null)
@@ -87,7 +90,6 @@ export default function EventPage() {
     }
 
     const { match_odds, bookmaker, toss, fancy } = event.markets
-    const race = RACING.includes(event.sport_id)
     const others = events.filter((e) => e.event_id !== event.event_id && e.badges.bookmaker)
     const started = others.find((e) => e.inplay)
     const upcoming = others.find((e) => !e.inplay)
@@ -124,7 +126,7 @@ export default function EventPage() {
             </div>
             <div className="event-main">
                 <div className="event-title">
-                    <b>{event.name}</b>
+                    <b>{title}</b>
                     <span>{fmtSlashDate(event.open_date, true)}</span>
                 </div>
                 {mobile && tab === 'bets' ? (
@@ -135,7 +137,7 @@ export default function EventPage() {
                             <p className="warning">Betting is paused: live odds are temporarily unavailable.</p>
                         )}
                         <Scoreboard event={event} />
-                        {match_odds && <MatchOdds market={match_odds} race={race} remark={race ? undefined : upcoming && `${upcoming.name} : Advance Match Bets Started`} positions={event.positions[match_odds.id]} {...common} />}
+                        {match_odds && <MatchOdds market={match_odds} raceStart={race ? event.open_date : undefined} remark={race ? undefined : upcoming && `${upcoming.name} : Advance Match Bets Started`} positions={event.positions[match_odds.id]} {...common} />}
                         {toss && <Bookmaker market={toss} title="TOSS" positions={undefined} {...common} onPick={() => toast('Toss betting is not open yet', 'error')} />}
                         {bookmaker && <Bookmaker market={bookmaker} remark={started && `${started.name} : Match Bets Started`} positions={event.positions[bookmaker.id]} {...common} />}
                         <FancyMarkets fancy={fancy} onPick={() => toast('Fancy betting is not open yet', 'error')} />

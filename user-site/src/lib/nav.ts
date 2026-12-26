@@ -57,8 +57,8 @@ export function sportIcon(id: number): IconName {
     return SPORTS.find((s) => s.id === id)?.icon ?? 'other'
 }
 
-// Sports in the sidebar's "All Sports" tree, as on mastan99.com
-const TREE_IDS = [4, 1, 2, HORSE_ID, GREYHOUND_ID, BINARY_ID, 2378961, 7522, 7511, 99995, 99996, 99997, 99985]
+// Sports in the sidebar's "All Sports" tree, in mastan99.com's order
+const TREE_IDS = [4, 1, 2, HORSE_ID, GREYHOUND_ID, BINARY_ID, 99994, 2378961, 7522, 7511, 99995, 99996, 99997, 99988, 99987, 99986, 99985, 99999]
 export const TREE_SPORTS = TREE_IDS.flatMap((id) => SPORTS.filter((s) => s.id === id))
 
 // The tournament the menu promotes: the first of these with matches listed.

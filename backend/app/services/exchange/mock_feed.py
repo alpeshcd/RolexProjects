@@ -7,6 +7,7 @@ like a live feed, with no state to keep.
 """
 import math
 import random
+import re
 import time
 from datetime import datetime, timezone
 from typing import Optional
@@ -226,7 +227,7 @@ FIXTURES = [
 # One event per race, named after its meeting as the exchange does; the player
 # site groups them by country and meeting. (sport_id, country, course, code in
 # the name, first race in hours from the block start, minutes between races,
-# races, distances, TV)
+# races, distances ("R" where the exchange also numbers the race), TV)
 RACE_ID_BASE = 33_600_000
 RACE_SPORTS = {7, 4339}
 RACE_SECONDS = 4 * 60
@@ -239,8 +240,8 @@ MEETINGS = [
     (7, "AU", "Morphettville", "AUS", 0.5, 40, 8, ["R 1200m Hcap", "R 1550m 3yo"], False),
     (7, "ZA", "Greyville", "RSA", 1.4, 35, 9, ["1m Hcap", "7f Mdn", "1m2f Hcap"], False),
     (7, "US", "Gulfstream Park", "US", 4.0, 32, 10, ["6f Claim", "1m Allw", "5f Mdn"], True),
-    (4339, "AU", "Sandown Park", "AUS", 0.1, 18, 24, ["515m Gr5", "595m Mixed"], True),
-    (4339, "AU", "Angle Park", "AUS", 0.25, 20, 20, ["530m Gr5", "342m Mdn"], False),
+    (4339, "AU", "Sandown Park", "AUS", 0.1, 18, 24, ["R 515m Gr5", "R 595m Mixed"], True),
+    (4339, "AU", "Angle Park", "AUS", 0.25, 20, 20, ["R 530m Gr5", "R 342m Mdn"], False),
     (4339, "GB", "Sheffield", "", 0.3, 16, 28, ["500m A4", "480m A6", "280m D3"], True),
     (4339, "GB", "Nottingham", "", 0.4, 17, 25, ["480m A5", "500m A3"], False),
     (4339, "GB", "Central Park", "", 2.0, 16, 22, ["491m A7", "277m D2"], False),
@@ -361,7 +362,7 @@ class MockFeed(MarketFeed):
                     "runners": names,
                     "competition": meeting,
                     "country_code": country,
-                    "race": distances[n % len(distances)],
+                    "race": re.sub(r"^R ", f"R{n + 1} ", distances[n % len(distances)]),
                     "format": "race",
                     "start": start,
                     "open_date": _iso(start),

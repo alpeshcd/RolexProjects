@@ -83,6 +83,8 @@ class Settings(BaseSettings):
     # Which casino catalog the player site is served:
     #   "mock" – the built-in demo table list (default, works offline)
     #   "live" – the client's Live Casino Platform (needs CASINO_API_* below)
+    #   "transfer" – the client's signed Casino API with a transfer wallet
+    #                (needs CASINO_API_URL, CASINO_API_KEY, CASINO_API_SECRET)
     CASINO_PROVIDER: str = os.getenv("CASINO_PROVIDER", "mock")
 
     # Inbound (Operator -> Platform). Base URL the platform shared with us,
@@ -91,6 +93,19 @@ class Settings(BaseSettings):
     CASINO_API_USERNAME: str = os.getenv("CASINO_API_USERNAME", "")
     CASINO_API_PASSWORD: str = os.getenv("CASINO_API_PASSWORD", "")
     CASINO_API_TIMEOUT: int = int(os.getenv("CASINO_API_TIMEOUT", "15"))
+
+    # ---- CASINO_PROVIDER=transfer ----
+    # API key (ak_test_… / ak_live_…) and secret (sk_…) for CASINO_API_URL. The
+    # secret signs our calls and their webhook: only ever in .env, never in logs
+    CASINO_API_KEY: str = os.getenv("CASINO_API_KEY", "")
+    CASINO_API_SECRET: str = os.getenv("CASINO_API_SECRET", "")
+    # Their limit is 20 requests/s per key; we stay under it
+    CASINO_API_MAX_RPS: float = float(os.getenv("CASINO_API_MAX_RPS", "15"))
+    # What a player may take into a game at once (their limit is 1,00,000)
+    CASINO_BUYIN_MIN: float = float(os.getenv("CASINO_BUYIN_MIN", "100"))
+    CASINO_BUYIN_MAX: float = float(os.getenv("CASINO_BUYIN_MAX", "100000"))
+    # How often unfinished game sessions are checked, in case a webhook was missed
+    CASINO_RECONCILE_SECONDS: int = int(os.getenv("CASINO_RECONCILE_SECONDS", "30"))
 
     # Wallet model agreed with the platform: "exposure" or "seamless".
     # Exposure matches how our own sports book works (the worst case is held

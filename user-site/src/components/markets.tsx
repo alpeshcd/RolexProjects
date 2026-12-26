@@ -47,11 +47,11 @@ function closedLabel(status: string | undefined): string | null {
     return !status || status === 'OPEN' ? null : status.replace(/_/g, ' ')
 }
 
-function MarketTitle({ children, info }: { children: ReactNode; info: string }) {
+function MarketTitle({ children, info }: { children: ReactNode; info?: string }) {
     return (
         <div className="mk-title">
             <b>{children}</b>
-            <span title={info}><Icon name="info" size={15} /></span>
+            {info && <span title={info}><Icon name="info" size={15} /></span>}
         </div>
     )
 }
@@ -81,8 +81,10 @@ function RunnerTable({
     canBet,
     onPick,
     preview,
+    race = false,
 }: MarketProps & {
     type: MarketType
+    race?: boolean
     market: { id: string; status: string; min: number; max: number; runners: { name: string }[] }
     cellsOf: (index: number) => Cell[]
 }) {
@@ -90,9 +92,9 @@ function RunnerTable({
     const closed = closedLabel(market.status)
 
     return (
-        <div className={`mk-table ${type === 'match_odds' ? 'best-only' : ''}`}>
+        <div className={`mk-table ${type === 'match_odds' ? 'best-only' : ''} ${race ? 'race' : ''}`}>
             <div className="mk-row mk-head">
-                <span className="mk-limits">Min: {fmtK(market.min)} Max: {fmtK(market.max)}</span>
+                <span className="mk-limits">{!race && `Min: ${fmtK(market.min)} `}Max: {fmtK(market.max)}</span>
                 <div className="mk-cells">
                     <i className="depth" /><i className="depth" />
                     <b className="back">BACK</b>
@@ -140,17 +142,30 @@ function RunnerTable({
     )
 }
 
-// `race` names the race (its distance and class) and says whether it takes bets
-export function MatchOdds({ market, remark, race = false, ...props }: MarketProps & { market: MatchOddsMarket; remark?: string; race?: boolean }) {
+// Whether a race takes bets, or how long until it does. The match page renders
+// again with every answer from the feed, which keeps the countdown running.
+function RaceState({ closed, start }: { closed: string | null; start: string }) {
+    const left = Math.floor((Date.parse(start) - Date.now()) / 1000)
+    if (!closed) return <span className="mk-state">BETTING OPEN</span>
+    if (!(left > 0)) return <span className="mk-state closed">{closed}</span>
+    const two = (n: number) => String(n).padStart(2, '0')
+    return <span className="mk-state">BET STARTS IN ({Math.floor(left / 3600)}:{two(Math.floor(left / 60) % 60)}:{two(left % 60)})</span>
+}
+
+// `raceStart` marks a race: its title is the race's own (distance and class)
+export function MatchOdds({ market, remark, raceStart, ...props }: MarketProps & { market: MatchOddsMarket; remark?: string; raceStart?: string }) {
     const closed = closedLabel(market.status)
     const toLevel = (ps: PriceSize | undefined) => (ps ? { rate: ps.price, note: String(Number(ps.size.toFixed(2))) } : null)
     return (
         <section className="market">
-            <MarketTitle info={`Stake ${fmtAmount(market.min)} to ${fmtAmount(market.max)}`}>
-                {race ? <>{market.name} <span className={`mk-state ${closed ? 'closed' : ''}`}>{closed ?? 'BETTING OPEN'}</span></> : 'Match Odds'}
-            </MarketTitle>
+            {raceStart ? (
+                <MarketTitle>{market.name} <RaceState closed={closed} start={raceStart} /></MarketTitle>
+            ) : (
+                <MarketTitle info={`Stake ${fmtAmount(market.min)} to ${fmtAmount(market.max)}`}>Match Odds</MarketTitle>
+            )}
             <RunnerTable
                 type="match_odds"
+                race={!!raceStart}
                 market={market}
                 cellsOf={(i) => LADDER.map((c) => ({ ...c, level: toLevel(market.runners[i][c.side][c.depth]) }))}
                 {...props}
