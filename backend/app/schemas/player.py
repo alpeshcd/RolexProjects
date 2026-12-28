@@ -12,6 +12,10 @@ class PlayerLoginRequest(BaseModel):
     password: str
 
 
+class PlayerDemoLoginRequest(BaseModel):
+    host: str
+
+
 class PlayerAccount(BaseModel):
     id: int
     username: str
@@ -20,6 +24,7 @@ class PlayerAccount(BaseModel):
     exposure: float
     available: float
     master: Optional[str] = None
+    is_demo: bool = False
 
 
 class PlayerMe(BaseModel):

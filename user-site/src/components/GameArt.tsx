@@ -8,7 +8,7 @@ type Suit = 's' | 'h' | 'd' | 'c'
 const SUITS: Record<Suit, string> = { s: '♠\uFE0E', h: '♥\uFE0E', d: '♦\uFE0E', c: '♣\uFE0E' }
 const GOLD = '#ffcf4a'
 
-function Card({ x, y, r = 0, k = 1, rank, suit }: { x: number; y: number; r?: number; k?: number; rank?: string; suit?: Suit }) {
+export function Card({ x, y, r = 0, k = 1, rank, suit }: { x: number; y: number; r?: number; k?: number; rank?: string; suit?: Suit }) {
     const colour = suit === 'h' || suit === 'd' ? '#d3122a' : '#15171c'
     return (
         <g transform={`translate(${x} ${y}) rotate(${r}) scale(${k})`} fontFamily="Arial, Helvetica, sans-serif" fontWeight="700">
@@ -29,7 +29,7 @@ function Card({ x, y, r = 0, k = 1, rank, suit }: { x: number; y: number; r?: nu
     )
 }
 
-function Chip({ x, y, colour, r = 14 }: { x: number; y: number; colour: string; r?: number }) {
+export function Chip({ x, y, colour, r = 14 }: { x: number; y: number; colour: string; r?: number }) {
     return (
         <g transform={`translate(${x} ${y})`}>
             <circle cy="2" r={r} fill="#000" opacity="0.400" />
@@ -47,7 +47,7 @@ const Badge = ({ x, y, text, fill = '#c1121f' }: { x: number; y: number; text: s
     </g>
 )
 
-const Star = ({ x, y, k = 1, fill = '#fff3b8' }: { x: number; y: number; k?: number; fill?: string }) => (
+export const Star = ({ x, y, k = 1, fill = '#fff3b8' }: { x: number; y: number; k?: number; fill?: string }) => (
     <path transform={`translate(${x} ${y}) scale(${k})`} d="M0-9C1-2 2-1 9 0 2 1 1 2 0 9-1 2-2 1-9 0-2-1-1-2 0-9z" fill={fill} />
 )
 

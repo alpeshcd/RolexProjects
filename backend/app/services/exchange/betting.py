@@ -15,7 +15,7 @@ from collections import defaultdict
 from datetime import datetime
 from typing import Iterable, Optional
 
-from sqlalchemy import func
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -235,9 +235,13 @@ def portal_open_bets(db: Session, portal: DomainPortal):
 
 
 def pending_markets(db: Session, portal: DomainPortal) -> list[dict]:
-    """Markets with open bets on this portal, waiting for a result."""
+    """Markets with open bets on this portal, waiting for a result. The demo
+    client's play-money bets are settled along with them but not counted."""
+    from app.services.exchange.accounts import DEMO_SOURCE
+
+    demo_ids = select(User.id).where(User.source == DEMO_SOURCE)
     groups: dict[str, list[Bet]] = defaultdict(list)
-    for b in portal_open_bets(db, portal).order_by(Bet.id).all():
+    for b in portal_open_bets(db, portal).filter(Bet.user_id.notin_(demo_ids)).order_by(Bet.id).all():
         groups[b.market_id].append(b)
     out = []
     for market_id, bets in groups.items():

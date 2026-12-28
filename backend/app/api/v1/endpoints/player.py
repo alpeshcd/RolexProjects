@@ -25,13 +25,14 @@ from app.schemas.player import (
     PlaceBetRequest,
     PlaceBetResponse,
     PlayerAccount,
+    PlayerDemoLoginRequest,
     PlayerLoginRequest,
     PlayerLoginResponse,
     PlayerMe,
     PlayerPasswordChange,
     PlayerStatementRow,
 )
-from app.services.exchange.accounts import find_portal
+from app.services.exchange.accounts import find_portal, is_demo_client
 from app.services.exchange.betting import (
     BetRejected,
     bet_row,
@@ -41,6 +42,7 @@ from app.services.exchange.betting import (
     place_bet,
     user_exposure,
 )
+from app.services.exchange.demo import demo_client
 from app.services.exchange.feed import get_feed
 
 router = APIRouter()
@@ -61,6 +63,7 @@ def account_info(db: Session, user: User) -> PlayerAccount:
         exposure=exposure,
         available=round(balance - exposure, 2),
         master=user.master,
+        is_demo=is_demo_client(user),
     )
 
 
@@ -96,6 +99,24 @@ def login(req: PlayerLoginRequest, db: Session = Depends(get_db)):
     )
 
 
+@router.post("/demo-login", response_model=PlayerLoginResponse)
+def demo_login(req: PlayerDemoLoginRequest, db: Session = Depends(get_db)):
+    """"Login with Demo ID": opens this portal's shared play-money client."""
+    portal = find_portal(db, req.host)
+    if not portal:
+        raise HTTPException(status_code=404, detail=f"No active portal is set up for '{req.host}'")
+    if not settings.PLAYER_DEMO_LOGIN:
+        raise HTTPException(status_code=403, detail="Demo ID is not available right now")
+    user = demo_client(db, portal)
+    if not user.is_active:
+        raise HTTPException(status_code=403, detail="Demo ID is not available right now")
+    return PlayerLoginResponse(
+        access_token=create_access_token(user.username, token_type=PLAYER_TOKEN_TYPE),
+        account=account_info(db, user),
+        portal=portal_info(portal),
+    )
+
+
 @router.get("/me", response_model=PlayerMe)
 def me(user: User = Depends(get_player), db: Session = Depends(get_db)):
     return PlayerMe(account=account_info(db, user), portal=portal_info(portal_of_player(db, user)))
@@ -103,6 +124,8 @@ def me(user: User = Depends(get_player), db: Session = Depends(get_db)):
 
 @router.post("/change-password")
 def change_password(req: PlayerPasswordChange, user: User = Depends(get_player), db: Session = Depends(get_db)):
+    if is_demo_client(user):
+        raise HTTPException(status_code=403, detail="The Demo ID's password can't be changed")
     if not verify_password(req.old_password, user.hashed_password):
         raise HTTPException(status_code=400, detail="Old password is incorrect")
     user.hashed_password = get_password_hash(req.new_password)

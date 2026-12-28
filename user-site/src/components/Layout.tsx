@@ -182,7 +182,7 @@ export default function Layout() {
     const featured = useMemo(() => featuredCompetition(events), [events])
     const isEvent = pathname.startsWith('/event/')
     const isRules = pathname === '/rules'
-    const isPredix = pathname === '/casino' && new URLSearchParams(search).get('provider') === PREDIX
+    const isPredix = pathname === '/casino' && new URLSearchParams(search).get('provider')?.toUpperCase() === PREDIX
     const isCasino = pathname === '/casino' && !isPredix
     const isInplay = pathname === '/home' || loginRoute
     const isList = isInplay || pathname.startsWith('/sport/')
@@ -261,12 +261,7 @@ export default function Layout() {
             {signedIn && <WhatsAppChat />}
 
             {modal && (
-                <AuthModal
-                    mode={modal}
-                    onClose={closeAuth}
-                    onMode={setAuthMode}
-                    onDemo={() => toast('Demo mode: browse odds and demo casino tables. Login to place bets.')}
-                />
+                <AuthModal mode={modal} onClose={closeAuth} onMode={setAuthMode} />
             )}
 
             <div className="toasts" role="status" aria-live="polite">

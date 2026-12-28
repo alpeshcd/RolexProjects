@@ -79,6 +79,11 @@ class Settings(BaseSettings):
     # client can test the flow. Set PLAYER_ALLOW_DEMO_ODDS=false before going live.
     PLAYER_ALLOW_DEMO_ODDS: bool = os.getenv("PLAYER_ALLOW_DEMO_ODDS", "true").lower() == "true"
 
+    # "Login with Demo ID" on the player site: one shared play-money client per
+    # portal, topped up to this many points when someone opens it.
+    PLAYER_DEMO_LOGIN: bool = os.getenv("PLAYER_DEMO_LOGIN", "true").lower() == "true"
+    PLAYER_DEMO_POINTS: float = float(os.getenv("PLAYER_DEMO_POINTS", "100000"))
+
     # ---- Live Casino (Operator API & Seamless/Exposure wallet) -------------
     # Which casino catalog the player site is served:
     #   "mock" – the built-in demo table list (default, works offline)

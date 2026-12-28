@@ -39,6 +39,8 @@ export const SPORTS_BOOK_ID = 99990
 export const CASINO_ID = 99998
 export const PREDIX_ID = 99913
 export const BINARY_ID = 99991
+export const POLITICS_ID = 2378961
+export const CRICKET_ID = 4
 export const HORSE_ID = 7
 export const GREYHOUND_ID = 4339
 
@@ -46,19 +48,75 @@ export const GREYHOUND_ID = 4339
 export const RACING = [HORSE_ID, GREYHOUND_ID]
 
 // Predix is a provider with its own page in the casino lobby
-export const PREDIX = 'Predix'
+export const PREDIX = 'PREDIX'
 export const sportPath = (id: number) =>
     id === PREDIX_ID ? `/casino?provider=${PREDIX}` : id === CASINO_ID ? '/casino' : `/sport/${id}`
 
 // As on mastan99.com, these ask a signed-out visitor to log in first
 export const LOGIN_FIRST = [99911, 99912, SPORTS_BOOK_ID]
 
+const isSimulated = (e: ExchangeEvent) => /\bSRL\b/i.test(`${e.name} ${e.competition}`)
+
+// The cricket list also carries computer games. mastan99.com puts a picture
+// before their names: T10 games, super overs ("SO") and fights.
+export function videoGame(e: ExchangeEvent): { emoji: string } | null {
+    if (e.sport_id !== CRICKET_ID || isSimulated(e)) return null
+    if (/^\p{Extended_Pictographic}/u.test(e.name)) return { emoji: '' }
+    if (/\bT10\b/.test(e.name)) return { emoji: '🎮' }
+    if (/\bSO\b/.test(e.name)) return { emoji: '🏏' }
+    const names = e.name.split(/ vs?\.? /i)
+    if (names.length === 2 && names.every((n) => /[A-Z]{2}/.test(n) && n === n.toUpperCase())) return { emoji: '🥊' }
+    return null
+}
+
+const hasPrices = (e: ExchangeEvent) => e.odds.some((o) => o?.back || o?.lay)
+
+// What the pills over a match list tell apart: real matches, computer games,
+// and matches with nothing but the premium markets
+export type EventKind = 'LIVE' | 'VIRTUAL' | 'PREMIUM'
+export function eventKind(e: ExchangeEvent): EventKind {
+    if (isSimulated(e) || videoGame(e)) return 'VIRTUAL'
+    return e.badges.premium && !e.badges.fancy && !e.badges.bookmaker && !hasPrices(e) ? 'PREMIUM' : 'LIVE'
+}
+
+// The green dot: in play, or a coming cricket match that already has prices
+export const isOpen = (e: ExchangeEvent) => e.inplay || (e.sport_id === CRICKET_ID && hasPrices(e))
+
+// As on mastan99.com, INPLAY also lists the cricket of the next two days, and
+// Binary and Politics markets for as long as they run
+const SOON_MS = 48 * 3600 * 1000
+export function listedInplay(e: ExchangeEvent): boolean {
+    if (e.inplay || e.sport_id === BINARY_ID || e.sport_id === POLITICS_ID) return true
+    return e.sport_id === CRICKET_ID && Date.parse(e.open_date) - Date.now() < SOON_MS
+}
+
+// The cricket everyone comes for: matches shown on TV, the big leagues and
+// national teams playing in the next day. mastan99.com lists these on top.
+const BIG_LEAGUE = /big bash|indian premier league|^ipl\b|pakistan super league/i
+const NATIONS =
+    /^(india|australia|england|pakistan|south africa|new zealand|sri lanka|bangladesh|west indies|afghanistan|ireland|zimbabwe|netherlands|scotland)( w| women)?$/i
+const DAY_MS = 24 * 3600 * 1000
+function headline(e: ExchangeEvent): number {
+    if (e.sport_id !== CRICKET_ID || eventKind(e) !== 'LIVE') return 0
+    if (!e.inplay && Date.parse(e.open_date) - Date.now() > DAY_MS) return 0
+    if (e.badges.tv || BIG_LEAGUE.test(e.competition)) return 2
+    const teams = e.name.split(/ vs?\.? /i)
+    return teams.length === 2 && teams.every((t) => NATIONS.test(t.trim())) ? 1 : 0
+}
+
+// The big matches, then in play, then the ones with prices, then by start time
+export const byImportance = (a: ExchangeEvent, b: ExchangeEvent) =>
+    headline(b) - headline(a) ||
+    Number(b.inplay) - Number(a.inplay) ||
+    Number(isOpen(b)) - Number(isOpen(a)) ||
+    Date.parse(a.open_date) - Date.parse(b.open_date)
+
 export function sportIcon(id: number): IconName {
     return SPORTS.find((s) => s.id === id)?.icon ?? 'other'
 }
 
 // Sports in the sidebar's "All Sports" tree, in mastan99.com's order
-const TREE_IDS = [4, 1, 2, HORSE_ID, GREYHOUND_ID, BINARY_ID, 99994, 2378961, 7522, 7511, 99995, 99996, 99997, 99988, 99987, 99986, 99985, 99999]
+const TREE_IDS = [CRICKET_ID, 1, 2, HORSE_ID, GREYHOUND_ID, BINARY_ID, 99994, POLITICS_ID, 7522, 7511, 99995, 99996, 99997, 99988, 99987, 99986, 99985, 99999]
 export const TREE_SPORTS = TREE_IDS.flatMap((id) => SPORTS.filter((s) => s.id === id))
 
 // The tournament the menu promotes: the first of these with matches listed.

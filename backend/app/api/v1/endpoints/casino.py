@@ -30,8 +30,9 @@ from app.schemas.casino import (
     CasinoTable,
 )
 from app.services.casino import transfer
-from app.services.casino.catalog import StudioCatalog, get_catalog
+from app.services.casino.catalog import MockCatalog, StudioCatalog, get_catalog
 from app.services.casino.platform import CasinoPlatformError, get_platform
+from app.services.exchange.accounts import is_demo_client
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +86,9 @@ def launch_casino_table(
     game, unless the player already has one open.
     """
     catalog = get_catalog()
+    if user and is_demo_client(user) and not isinstance(catalog, MockCatalog):
+        # Demo points are not money, so they never reach a real provider's wallet
+        raise HTTPException(status_code=403, detail="Demo ID can't play live casino games. Please log in with your own ID")
     if isinstance(catalog, StudioCatalog):
         if not user:
             raise HTTPException(status_code=401, detail="Please log in to play this game")

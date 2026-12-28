@@ -137,9 +137,24 @@ export default function EventPage() {
                             <p className="warning">Betting is paused: live odds are temporarily unavailable.</p>
                         )}
                         <Scoreboard event={event} />
-                        {match_odds && <MatchOdds market={match_odds} raceStart={race ? event.open_date : undefined} remark={race ? undefined : upcoming && `${upcoming.name} : Advance Match Bets Started`} positions={event.positions[match_odds.id]} {...common} />}
+                        {match_odds && (
+                            <MatchOdds
+                                market={match_odds}
+                                raceStart={race ? event.open_date : undefined}
+                                remark={race ? undefined : `${(upcoming ?? event).name} : ${(upcoming ?? event).inplay ? '' : 'Advance '}Match Bets Started`}
+                                positions={event.positions[match_odds.id]}
+                                {...common}
+                            />
+                        )}
+                        {bookmaker && (
+                            <Bookmaker
+                                market={bookmaker}
+                                remark={`${(started ?? event).name} : ${(started ?? event).inplay ? '' : 'Advance '}Match Bets Started`}
+                                positions={event.positions[bookmaker.id]}
+                                {...common}
+                            />
+                        )}
                         {toss && <Bookmaker market={toss} title="TOSS" positions={undefined} {...common} onPick={() => toast('Toss betting is not open yet', 'error')} />}
-                        {bookmaker && <Bookmaker market={bookmaker} remark={started && `${started.name} : Match Bets Started`} positions={event.positions[bookmaker.id]} {...common} />}
                         <FancyMarkets fancy={fancy} onPick={() => toast('Fancy betting is not open yet', 'error')} />
                         {!match_odds && !bookmaker && !toss && !fancy.length && <NoMarkets />}
                     </>

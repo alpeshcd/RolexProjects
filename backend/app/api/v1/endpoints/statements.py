@@ -7,6 +7,7 @@ from datetime import datetime, date, time, timedelta
 from app.core.database import get_db
 from app.core.security import verify_password, get_password_hash, verify_totp_code
 from app.api.deps import CLIENT_ROLE, get_current_user
+from app.services.exchange.accounts import DEMO_SOURCE
 from app.models.statement import AccountStatement
 from app.models.user import User
 from app.models.deposit import Deposit
@@ -338,7 +339,7 @@ def get_site_stats(
     withdrawals = totals_by_domain_and_status(Withdrawal)
     clients = dict(
         db.query(func.lower(User.domain), func.count(User.id))
-        .filter(User.role == CLIENT_ROLE)
+        .filter(User.role == CLIENT_ROLE, func.coalesce(User.source, "") != DEMO_SOURCE)
         .group_by(func.lower(User.domain))
         .all()
     )

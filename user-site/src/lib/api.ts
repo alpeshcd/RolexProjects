@@ -107,6 +107,7 @@ export const api = {
     portal: (host: string) => request<Portal>('/portal', { query: { host } }),
     login: (username: string, password: string) =>
         request<LoginResponse>('/login', { method: 'POST', body: { host: portalHost(), username, password } }),
+    demoLogin: () => request<LoginResponse>('/demo-login', { method: 'POST', body: { host: portalHost() } }),
     me: () => request<Me>('/me'),
     changePassword: (old_password: string, new_password: string) =>
         request<{ message: string }>('/change-password', { method: 'POST', body: { old_password, new_password } }),

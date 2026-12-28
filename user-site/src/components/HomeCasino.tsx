@@ -1,64 +1,62 @@
 import { useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext'
 import { readFavourites } from '../lib/favourites'
-import { recentFirst } from '../lib/recents'
+import { recentFirst, rememberTile } from '../lib/recents'
+import { LAUNCH_TILES, PROVIDER_TILES, tileLink, TOP_TILES, type HomeTile } from '../lib/tiles'
 import type { CasinoTable } from '../types'
-import { GameTile, ProviderTile } from './CasinoTiles'
+import { GameTile } from './CasinoTiles'
 import { useLayout } from './Layout'
+import TileArt, { TileArtColours, type TileKind } from './TileArt'
 
-const TOP_GAMES = 8
-const NEW_GAMES = 12
+const NO_TABLES: CasinoTable[] = []
 
-// The games mastan99.com promotes, in its order. The ones the provider lists
-// take these places by themselves; its other games fill what is left.
-const TOP: RegExp[] = [/lightning/i, /insta ?live/i, /aviator/i, /mines/i, /chicken ?road/i, /colou?r ?prediction/i]
-const NEW: RegExp[] = [
-    /dhamaka/i, /patang/i, /rooster/i, /money ?heist/i, /7 ?up/i, /twist ?x/i, /instant ?rummy/i, /golden ?garuda/i,
-    /skyward/i, /ice ?fishing/i, /golden ?kick/i, /fantasy/i, /muflis/i, /aviabet/i, /super ?over/i, /christmas/i,
-    /dragon ?tiger ?lion/i, /cock ?fight/i,
-]
-
-function promoted(tables: CasinoTable[], names: RegExp[], count: number): CasinoTable[] {
-    const found = names.flatMap((name) => tables.find((t) => name.test(t.name)) ?? [])
-    return [...new Set([...found, ...tables])].slice(0, count)
+function Tile({ tile, kind }: { tile: HomeTile; kind: TileKind }) {
+    const { account } = useAuth()
+    const { tables, openAuth } = useLayout()
+    const { pathname, search } = useLocation()
+    const navigate = useNavigate()
+    const to = tileLink(tile, tables ?? NO_TABLES)
+    const remember = () => rememberTile(kind, tile.id)
+    const body = (
+        <>
+            <TileArt kind={kind} id={tile.id} />
+            {kind === 'launch' && <span className="game-name">{tile.name}</span>}
+        </>
+    )
+    if (to) return <Link to={to} state={{ from: pathname + search }} className="game-tile" aria-label={tile.name} onClick={remember}>{body}</Link>
+    // As on mastan99.com a visitor is asked to log in first. After that the
+    // lobby says whether the provider has the game yet.
+    const open = () => {
+        if (!account) return openAuth('login')
+        remember()
+        navigate(`/casino?q=${encodeURIComponent(tile.name)}`)
+    }
+    return <button type="button" className="game-tile" aria-label={tile.name} onClick={open}>{body}</button>
 }
 
-const id = (t: CasinoTable) => t.id
+const Tiles = ({ list, kind, className }: { list: HomeTile[]; kind: TileKind; className: string }) => (
+    <div className={className}>{recentFirst(kind, list, (t) => t.id).map((t) => <Tile key={t.id} tile={t} kind={kind} />)}</div>
+)
 
-// Casino tiles under the match list. No casino, no section: the matches are
-// the point of the page.
+// The casino tiles under the match list
 export default function HomeCasino() {
     const { tables } = useLayout()
     const [favourites] = useState(readFavourites)
-
-    const lists = useMemo(() => {
-        const all = tables ?? []
-        const wanted = all.filter((t) => NEW.some((n) => n.test(t.name)))
-        const top = promoted(all.filter((t) => !wanted.includes(t)), TOP, TOP_GAMES)
-        const launch = promoted(all.filter((t) => !top.includes(t)), NEW, NEW_GAMES)
-        return {
-            top: recentFirst('top', top, id),
-            launch: recentFirst('launch', launch, id),
-            starred: recentFirst('favourites', all.filter((t) => favourites.includes(t.id)), id),
-            providers: recentFirst('providers', [...new Set(all.map((t) => t.provider))], (p) => p),
-        }
-    }, [tables, favourites])
-
-    if (!tables?.length) return null
+    const starred = useMemo(
+        () => recentFirst('favourites', (tables ?? NO_TABLES).filter((t) => favourites.includes(t.id)), (t) => t.id),
+        [tables, favourites],
+    )
     return (
         <section className="home-casino">
-            <div className="top-games">{lists.top.map((t) => <GameTile key={t.id} table={t} section="top" plain />)}</div>
-            {lists.launch.length > 0 && (
-                <>
-                    <h2 className="casino-heading">NEW LAUNCH</h2>
-                    <div className="launch-grid">{lists.launch.map((t) => <GameTile key={t.id} table={t} section="launch" />)}</div>
-                </>
-            )}
-            <h2 className="casino-heading">MY FAVOURITES</h2>
-            {lists.starred.length > 0 && (
-                <div className="launch-grid">{lists.starred.map((t) => <GameTile key={t.id} table={t} section="favourites" />)}</div>
-            )}
-            <h2 className="casino-heading">OUR PROVIDERS</h2>
-            <div className="provider-grid">{lists.providers.map((p) => <ProviderTile key={p} name={p} />)}</div>
+            <TileArtColours />
+            <Tiles list={TOP_TILES} kind="top" className="top-games" />
+            <h2 className="casino-heading">New Launch</h2>
+            <Tiles list={LAUNCH_TILES} kind="launch" className="launch-grid" />
+            <h2 className="casino-heading">My Favourites</h2>
+            {starred.length > 0 && <div className="launch-grid">{starred.map((t) => <GameTile key={t.id} table={t} section="favourites" />)}</div>}
+            <h2 className="casino-heading">Our Providers</h2>
+            <Tiles list={PROVIDER_TILES} kind="provider" className="provider-grid" />
         </section>
     )
 }

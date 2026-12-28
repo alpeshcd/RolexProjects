@@ -33,7 +33,8 @@ export default function RaceList({ sportId }: { sportId: number }) {
         }
         return map
     }, [data])
-    const codes = [...countries.keys()].sort()
+    // The country with the next race comes first
+    const codes = [...countries.keys()]
     const country = codes.includes(picked) ? picked : codes[0]
 
     if (!country) {

@@ -15,6 +15,8 @@ export interface Account {
     exposure: number
     available: number
     master: string | null
+    // The shared play-money account behind "Login with Demo ID"
+    is_demo?: boolean
 }
 
 export interface Me {

@@ -6,8 +6,8 @@ import type { CasinoTable } from '../types'
 import GameArt from './GameArt'
 
 // `section` is where the tile sits: the last game opened from it is listed
-// there first. `plain` leaves out the name strip under the picture.
-export function GameTile({ table, section, plain = false }: { table: CasinoTable; section: string; plain?: boolean }) {
+// there first.
+export function GameTile({ table, section }: { table: CasinoTable; section: string }) {
     const [broken, setBroken] = useState(false)
     const { pathname, search } = useLocation()
     return (
@@ -17,24 +17,7 @@ export function GameTile({ table, section, plain = false }: { table: CasinoTable
             ) : (
                 <GameArt name={table.name} category={table.category} />
             )}
-            {!plain && <span className="game-name">{table.name}</span>}
-        </Link>
-    )
-}
-
-// Providers send no logos, so each one gets one of the game pictures
-const PROVIDER_ART = ['roulette', 'poker', 'dragon tiger', 'baccarat', 'dice', 'blackjack', 'trio']
-
-export function ProviderTile({ name }: { name: string }) {
-    const art = PROVIDER_ART[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % PROVIDER_ART.length]
-    return (
-        <Link
-            to={`/casino?provider=${encodeURIComponent(name)}`}
-            className="game-tile provider-tile"
-            aria-label={name}
-            onClick={() => rememberTile('providers', name)}
-        >
-            <GameArt name={name} category={art} />
+            <span className="game-name">{table.name}</span>
         </Link>
     )
 }

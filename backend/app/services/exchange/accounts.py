@@ -24,6 +24,13 @@ ROLE_LABELS = {"admin": "Admin", "supermaster": "Super Master", "master": "Maste
 # Which account types each role may create, top-down as in the Mastan panel
 CHILD_ROLES = {"admin": ["supermaster", "master"], "supermaster": ["master"], "master": ["client"]}
 
+# `users.source` of the shared play-money client behind "Login with Demo ID"
+DEMO_SOURCE = "Demo ID"
+
+
+def is_demo_client(user: User) -> bool:
+    return user.source == DEMO_SOURCE
+
 
 def find_portal(db: Session, host: str) -> Optional[DomainPortal]:
     """Match a browser host to a portal: mastan365.localhost, mastan365.com, admin.mastan365.com."""
@@ -108,8 +115,11 @@ def subtree(db: Session, account: ExchangeAccount) -> list[ExchangeAccount]:
 
 
 def portal_clients(db: Session, portal: DomainPortal):
+    """The portal's real clients. The demo client is nobody's downline."""
     return db.query(User).filter(
-        User.role == CLIENT_ROLE, func.lower(User.domain) == portal.domain_url.lower()
+        User.role == CLIENT_ROLE,
+        func.lower(User.domain) == portal.domain_url.lower(),
+        func.coalesce(User.source, "") != DEMO_SOURCE,
     )
 
 

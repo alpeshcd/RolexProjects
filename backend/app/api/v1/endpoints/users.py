@@ -13,6 +13,7 @@ from app.models.statement import AccountStatement
 from app.models.withdrawal import Withdrawal
 from app.services.exchange.betting import user_exposure
 from app.api.deps import CLIENT_ROLE, get_current_user
+from app.services.exchange.accounts import DEMO_SOURCE
 from app.schemas.user import UserDetail, UserCreate, ClientCreateRequest, UserUpdateBalance, UserStatusUpdate, StatsSummary
 
 router = APIRouter()
@@ -392,7 +393,8 @@ def update_staff_status(
 
 @router.get("/stats/summary", response_model=StatsSummary)
 def get_stats_summary(db: Session = Depends(get_db)):
-    clients = db.query(User).filter(User.role == CLIENT_ROLE)
+    # Demo ID points are not client money
+    clients = db.query(User).filter(User.role == CLIENT_ROLE, func.coalesce(User.source, "") != DEMO_SOURCE)
     total_clients = clients.count()
     active_clients = clients.filter(User.is_active == True).count()
     total_bal = clients.with_entities(func.sum(User.balance)).scalar() or 0.0

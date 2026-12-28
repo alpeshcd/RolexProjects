@@ -47,11 +47,16 @@ function closedLabel(status: string | undefined): string | null {
     return !status || status === 'OPEN' ? null : status.replace(/_/g, ' ')
 }
 
-function MarketTitle({ children, info }: { children: ReactNode; info?: string }) {
+function MarketTitle({ children, info, cashout = false }: { children: ReactNode; info?: string; cashout?: boolean }) {
     return (
         <div className="mk-title">
             <b>{children}</b>
-            {info && <span title={info}><Icon name="info" size={15} /></span>}
+            {cashout && (
+                <span className="mk-actions">
+                    {['Cashout', 'Loss Cut'].map((name) => <button key={name} type="button" disabled title={`${name} is not open yet`}>{name}</button>)}
+                </span>
+            )}
+            {info && <span title={info}><Icon name="info" size={13} /></span>}
         </div>
     )
 }
@@ -90,11 +95,12 @@ function RunnerTable({
 }) {
     const names = market.runners.map((r) => r.name)
     const closed = closedLabel(market.status)
+    const gap = useIsMobile() ? '' : ' '
 
     return (
         <div className={`mk-table ${type === 'match_odds' ? 'best-only' : ''} ${race ? 'race' : ''}`}>
             <div className="mk-row mk-head">
-                <span className="mk-limits">{!race && `Min: ${fmtK(market.min)} `}Max: {fmtK(market.max)}</span>
+                <span className="mk-limits">{!race && `Min:${gap}${fmtK(market.min)} `}Max:{gap}{fmtK(market.max)}</span>
                 <div className="mk-cells">
                     <i className="depth" /><i className="depth" />
                     <b className="back">BACK</b>
@@ -161,7 +167,7 @@ export function MatchOdds({ market, remark, raceStart, ...props }: MarketProps &
             {raceStart ? (
                 <MarketTitle>{market.name} <RaceState closed={closed} start={raceStart} /></MarketTitle>
             ) : (
-                <MarketTitle info={`Stake ${fmtAmount(market.min)} to ${fmtAmount(market.max)}`}>Match Odds</MarketTitle>
+                <MarketTitle cashout info={`Stake ${fmtAmount(market.min)} to ${fmtAmount(market.max)}`}>Match Odds</MarketTitle>
             )}
             <RunnerTable
                 type="match_odds"
@@ -268,7 +274,7 @@ export function FancyMarkets({ fancy, onPick }: { fancy: FancyLine[]; onPick: ()
 
     return (
         <section className="fancy">
-            <div className="fancy-title"><span>FANCY</span></div>
+            <div className="fancy-title"><span>Fancy</span></div>
             <div className="fancy-tabs">
                 {(['ALL', ...FANCY_GROUPS] as const).map((t) => (
                     <button key={t} type="button" className={tab === t ? 'active' : ''} aria-pressed={tab === t} onClick={() => setTab(t)}>

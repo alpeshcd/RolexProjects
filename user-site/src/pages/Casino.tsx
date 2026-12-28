@@ -5,6 +5,6 @@ import { PREDIX } from '../lib/nav'
 
 export default function Casino() {
     const [params] = useSearchParams()
-    usePageTitle(params.get('provider') === PREDIX ? PREDIX : 'Casino')
+    usePageTitle(params.get('provider')?.toUpperCase() === PREDIX ? 'Predix' : 'Casino')
     return <CasinoLobby />
 }

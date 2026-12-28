@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, getToken, setToken, UNAUTHORIZED_EVENT } from '../lib/api'
 import { portalHost } from '../lib/portal'
-import type { Account, Portal } from '../types'
+import type { Account, LoginResponse, Portal } from '../types'
 
 interface AuthState {
     portal: Portal | null
@@ -9,6 +9,8 @@ interface AuthState {
     account: Account | null
     ready: boolean
     login: (username: string, password: string) => Promise<void>
+    // The site's shared demo account, no password needed
+    loginDemo: () => Promise<void>
     logout: () => void
     // Re-reads balance / exposure, e.g. after a bet or a result
     refresh: () => Promise<void>
@@ -65,12 +67,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return () => window.clearInterval(timer)
     }, [account?.id, refresh])
 
-    const login = useCallback(async (username: string, password: string) => {
-        const res = await api.login(username, password)
+    const start = useCallback((res: LoginResponse) => {
         setToken(res.access_token)
         setPortal(res.portal)
         setAccountState(res.account)
     }, [])
+    const login = useCallback(async (username: string, password: string) => start(await api.login(username, password)), [start])
+    const loginDemo = useCallback(async () => start(await api.demoLogin()), [start])
 
     const logout = useCallback(() => {
         setToken(null)
@@ -80,8 +83,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const setAccount = useCallback((a: Account) => setAccountState(a), [])
 
     const value = useMemo(
-        () => ({ portal, portalError, account, ready, login, logout, refresh, setAccount }),
-        [portal, portalError, account, ready, login, logout, refresh, setAccount],
+        () => ({ portal, portalError, account, ready, login, loginDemo, logout, refresh, setAccount }),
+        [portal, portalError, account, ready, login, loginDemo, logout, refresh, setAccount],
     )
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

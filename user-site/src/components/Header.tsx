@@ -51,7 +51,7 @@ function UserMenu() {
                     </div>
                     <Link to="/bets" className="dd-item">My Bets</Link>
                     <Link to="/statement" className="dd-item">Account Statement</Link>
-                    <Link to="/change-password" className="dd-item">Change Password</Link>
+                    {!account.is_demo && <Link to="/change-password" className="dd-item">Change Password</Link>}
                     <Link to="/rules" className="dd-item">Rules</Link>
                     <button type="button" className="dd-item dd-logout" onClick={logout}>Logout</button>
                 </div>
@@ -89,7 +89,7 @@ function Search() {
             )}
             <button type="button" className="search-btn" onClick={() => (open ? close() : setOpen(true))} aria-label={open ? 'Close search' : 'Search matches'}>
                 <Icon name="zoom" size={24} className="d-only" />
-                <Icon name="search" size={15} className="m-only" />
+                <Icon name="search" size={16} className="m-only" />
             </button>
             {open && text && (
                 <div className="search-results">
@@ -116,7 +116,7 @@ export default function Header() {
     return (
         <div className="topbar">
             <Link to="/home" className="topbar-home m-only" aria-label="Home">
-                <Icon name="home" size={26} />
+                <Icon name="home" size={23.5} />
             </Link>
             <Link to="/home" className="brand" aria-label="Home">
                 <Logo brand={portal?.brand_name} height={60} />

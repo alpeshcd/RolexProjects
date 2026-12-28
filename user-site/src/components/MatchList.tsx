@@ -2,10 +2,11 @@ import { Fragment, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { fmtEventDate, fmtPrice } from '../lib/format'
-import { BINARY_ID, sportIcon, sportPath } from '../lib/nav'
+import { BINARY_ID, byImportance, CRICKET_ID, eventKind, isOpen, listedInplay, sportIcon, sportPath, videoGame, type EventKind } from '../lib/nav'
 import { usePolling } from '../lib/usePolling'
 import type { ExchangeEvent, PriceSize } from '../types'
 import Icon from './icons'
+import { useLayout } from './Layout'
 
 const ODDS_REFRESH_MS = 3000
 const PINS_KEY = 'pinned-matches'
@@ -17,20 +18,6 @@ function readPins(): number[] {
     } catch {
         return []
     }
-}
-
-const isSimulated = (e: ExchangeEvent) => /\bSRL\b/.test(`${e.name} ${e.competition}`)
-
-// The cricket list also carries computer games. mastan99.com puts a picture
-// before their names: T10 games, super overs ("SO") and fights.
-function videoGame(e: ExchangeEvent): { emoji: string } | null {
-    if (e.sport_id !== 4 || isSimulated(e)) return null
-    if (/^\p{Extended_Pictographic}/u.test(e.name)) return { emoji: '' }
-    if (/\bT10\b/.test(e.name)) return { emoji: '🎮' }
-    if (/\bSO\b/.test(e.name)) return { emoji: '🏏' }
-    const names = e.name.split(/ vs?\.? /i)
-    if (names.length === 2 && names.every((n) => /[A-Z]{2}/.test(n) && n === n.toUpperCase())) return { emoji: '🥊' }
-    return null
 }
 
 // Prices are only for reading here, as on mastan99.com: the name opens the match
@@ -52,7 +39,7 @@ function EventRow({ event, pinned, onPin, showSport }: { event: ExchangeEvent; p
                 </Link>
                 {event.sport_id === BINARY_ID && <Link to={`/event/${id}`} className="ev-click" tabIndex={-1} aria-hidden="true">☚ Click here</Link>}
                 <div className="ev-icons">
-                    {event.inplay && <span title="In play"><i className="live-dot" /></span>}
+                    {isOpen(event) && <span title={event.inplay ? 'In play' : 'Betting open'}><i className="live-dot" /></span>}
                     {badges.tv && <span title="Live TV"><Icon name="tv" size={15} /></span>}
                     {badges.fancy && <span title="Fancy"><b className="ev-f">f</b></span>}
                     {badges.bookmaker && <span title="Bookmaker"><b className="ev-bm">BM</b></span>}
@@ -94,17 +81,20 @@ interface Props {
 export default function MatchList({ sportId, inplay, boxed }: Props) {
     const [searchParams] = useSearchParams()
     const competition = searchParams.get('competition')
-    const [live, setLive] = useState(false)
-    const [virtual, setVirtual] = useState(false)
-    const [premium, setPremium] = useState(false)
+    const { events: everything } = useLayout()
+    // Pills switched on add up; none of them shows every match
+    const [kinds, setKinds] = useState<EventKind[]>([])
     const [viewBy, setViewBy] = useState<'TIME' | 'COMPETITIONS'>('TIME')
     const [pins, setPins] = useState(readPins)
 
-    // One in-play answer covers every sport, so moving between them stays instant
     const { data, error, loading } = usePolling(
-        () => api.events(inplay ? { inplay } : { sport_id: sportId }),
+        async () => {
+            if (sportId) return api.events({ sport_id: sportId })
+            const [running, cricket] = await Promise.all([api.events({ inplay }), api.events({ sport_id: CRICKET_ID })])
+            return [...cricket, ...running.filter((e) => e.sport_id !== CRICKET_ID)]
+        },
         ODDS_REFRESH_MS,
-        inplay ? 'inplay' : sportId,
+        sportId,
     )
 
     const togglePin = (id: number) => {
@@ -118,36 +108,49 @@ export default function MatchList({ sportId, inplay, boxed }: Props) {
     }
 
     const events = useMemo(() => {
-        const list = (data ?? []).filter(
+        const loaded = data ?? []
+        // Markets that run for days don't come with the in-play answer
+        const known = new Set(loaded.map((e) => e.event_id))
+        const lasting = data && !sportId ? everything.filter((e) => !known.has(e.event_id) && !e.inplay && e.sport_id !== CRICKET_ID && listedInplay(e)) : []
+        const list = [...loaded, ...lasting].filter(
             (e) =>
                 (!sportId || e.sport_id === sportId) &&
+                (!inplay || listedInplay(e)) &&
                 (!competition || e.competition === competition) &&
-                (!live || e.inplay) &&
-                (!virtual || isSimulated(e) || videoGame(e)) &&
-                (!premium || e.badges.premium),
+                (!kinds.length || kinds.includes(eventKind(e))),
         )
         const pinRank = (e: ExchangeEvent) => (pins.includes(e.event_id) ? 0 : 1)
         // With every sport in one list, cricket comes first
-        const sportRank = (e: ExchangeEvent) => (e.sport_id === 4 ? 0 : 1)
+        const sportRank = (e: ExchangeEvent) => (e.sport_id === CRICKET_ID ? 0 : 1)
+        const virtualRank = (e: ExchangeEvent) => (eventKind(e) === 'VIRTUAL' ? 1 : 0)
         return list.sort(
             (a, b) =>
-                (viewBy === 'COMPETITIONS' ? a.competition.localeCompare(b.competition) : pinRank(a) - pinRank(b) || sportRank(a) - sportRank(b)) ||
-                Date.parse(a.open_date) - Date.parse(b.open_date),
+                (viewBy === 'COMPETITIONS'
+                    ? a.competition.localeCompare(b.competition)
+                    : pinRank(a) - pinRank(b) || sportRank(a) - sportRank(b) || virtualRank(a) - virtualRank(b)) || byImportance(a, b),
         )
-    }, [data, sportId, competition, live, virtual, premium, viewBy, pins])
+    }, [data, everything, inplay, sportId, competition, kinds, viewBy, pins])
 
-    const pill = (label: string, on: boolean, set: (v: boolean) => void) => (
-        <button type="button" className={`pill ${on ? 'on' : ''}`} onClick={() => set(!on)} aria-pressed={on}>
-            {on ? '+' : '-'} {label}
-        </button>
-    )
+    const pill = (kind: EventKind) => {
+        const on = kinds.includes(kind)
+        return (
+            <button
+                type="button"
+                className={`pill ${on ? 'on' : ''}`}
+                onClick={() => setKinds((k) => (on ? k.filter((x) => x !== kind) : [...k, kind]))}
+                aria-pressed={on}
+            >
+                {on ? '+' : '-'} {kind}
+            </button>
+        )
+    }
 
     return (
         <>
             <div className="filters">
-                {pill('LIVE', live, setLive)}
-                {pill('VIRTUAL', virtual, setVirtual)}
-                {pill('PREMIUM', premium, setPremium)}
+                {pill('LIVE')}
+                {pill('VIRTUAL')}
+                {pill('PREMIUM')}
                 <label>
                     <b>View by:</b>
                     <select value={viewBy} onChange={(e) => setViewBy(e.target.value as typeof viewBy)}>
@@ -172,7 +175,7 @@ export default function MatchList({ sportId, inplay, boxed }: Props) {
                 {events.map((e, i) => (
                     <Fragment key={e.event_id}>
                         {viewBy === 'COMPETITIONS' && events[i - 1]?.competition !== e.competition && (
-                            <div className="competition-row">{e.competition}</div>
+                            <h3 className="competition-row">{e.competition || 'Others'}</h3>
                         )}
                         <EventRow event={e} showSport={inplay} pinned={pins.includes(e.event_id)} onPin={() => togglePin(e.event_id)} />
                     </Fragment>
