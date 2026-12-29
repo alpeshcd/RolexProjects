@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
-import CasinoLobby from '../components/CasinoLobby'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import HomeCasino from '../components/HomeCasino'
 import { useLayout, usePageTitle } from '../components/Layout'
 import MatchList from '../components/MatchList'
 import MatchTicker from '../components/MatchTicker'
 import RaceList from '../components/RaceList'
-import { CASINO_ID, PREDIX, PREDIX_ID, RACING, SPORTS, SPORTS_BOOK_ID } from '../lib/nav'
+import { CASINO_ID, RACING, SPORTS, SPORTS_BOOK_ID, sportPath } from '../lib/nav'
 import { useIsMobile } from '../lib/useIsMobile'
 
 // The tabs over the match list; 0 is everything in play
@@ -16,6 +15,10 @@ const TABS = [
     { id: CASINO_ID, name: 'Casino' },
     ...SPORTS.slice(5),
 ]
+
+// The lists with the casino games under them, as on mastan99.com: everything in
+// play, cricket, football and tennis
+const CASINO_BELOW = [0, 4, 1, 2]
 
 export default function Home() {
     const params = useParams()
@@ -32,16 +35,16 @@ export default function Home() {
     const name = sportId === SPORTS_BOOK_ID ? 'Sports Book' : TABS.find((t) => t.id === sportId)?.name ?? 'Sport'
     usePageTitle(sportId && !(home && mobile) ? name : 'In-Play')
 
+    // The casino is a page of its own, without the ticker and the tabs
+    if (sportId === CASINO_ID) return <Navigate to={sportPath(CASINO_ID)} replace />
+
     let body: ReactNode
-    if (sportId === CASINO_ID) body = <CasinoLobby />
-    else if (sportId === PREDIX_ID) body = <CasinoLobby home={PREDIX} />
-    else if (RACING.includes(sportId)) body = <RaceList key={sportId} sportId={sportId} />
+    if (RACING.includes(sportId)) body = <RaceList key={sportId} sportId={sportId} />
     else {
         body = (
-            <>
-                <MatchList sportId={sportId} inplay={home && (mobile || !sportId)} boxed={home} />
-                <HomeCasino />
-            </>
+            <MatchList sportId={sportId} inplay={home && (mobile || !sportId)} boxed={home}>
+                {CASINO_BELOW.includes(sportId) && <HomeCasino />}
+            </MatchList>
         )
     }
 
@@ -53,7 +56,7 @@ export default function Home() {
                     TABS.map((t) => (
                         <Link
                             key={t.id}
-                            to={t.id ? `/home?sport=${t.id}` : '/home'}
+                            to={t.id === CASINO_ID ? sportPath(CASINO_ID) : t.id ? `/home?sport=${t.id}` : '/home'}
                             onClick={guardSport(t.id)}
                             className={t.id === sportId ? 'active' : ''}
                             aria-current={t.id === sportId ? 'page' : undefined}

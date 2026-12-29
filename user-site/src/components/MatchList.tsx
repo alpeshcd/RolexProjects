@@ -1,12 +1,13 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { fmtEventDate, fmtPrice } from '../lib/format'
-import { BINARY_ID, byImportance, CRICKET_ID, eventKind, isOpen, listedInplay, sportIcon, sportPath, videoGame, type EventKind } from '../lib/nav'
+import { BINARY_ID, byImportance, CRICKET_ID, eventKind, isOpen, listedInplay, showsPremium, sportIcon, sportPath, videoGame, type EventKind } from '../lib/nav'
 import { usePolling } from '../lib/usePolling'
 import type { ExchangeEvent, PriceSize } from '../types'
 import Icon from './icons'
 import { useLayout } from './Layout'
+import ListLoader from './ListLoader'
 
 const ODDS_REFRESH_MS = 3000
 const PINS_KEY = 'pinned-matches'
@@ -43,7 +44,7 @@ function EventRow({ event, pinned, onPin, showSport }: { event: ExchangeEvent; p
                     {badges.tv && <span title="Live TV"><Icon name="tv" size={15} /></span>}
                     {badges.fancy && <span title="Fancy"><b className="ev-f">f</b></span>}
                     {badges.bookmaker && <span title="Bookmaker"><b className="ev-bm">BM</b></span>}
-                    {badges.premium && <span title="Premium"><b className="ev-p">P</b></span>}
+                    {showsPremium(event) && <span title="Premium"><b className="ev-p">P</b></span>}
                     {badges.toss && <span title="Toss"><b className="ev-t">T</b></span>}
                     {game && <span title="Virtual game"><Icon name="game" size={20} /></span>}
                     <button
@@ -70,15 +71,31 @@ function EventRow({ event, pinned, onPin, showSport }: { event: ExchangeEvent; p
     )
 }
 
+// Its sign makes one full turn anticlockwise on every press, whichever way it changes
+function Pill({ kind, on, onToggle }: { kind: EventKind; on: boolean; onToggle: () => void }) {
+    const [turns, setTurns] = useState(0)
+    const press = () => {
+        setTurns((t) => t + 1)
+        onToggle()
+    }
+    return (
+        <button type="button" className={`pill ${on ? 'on' : ''}`} onClick={press} aria-pressed={on}>
+            <span aria-hidden="true" style={{ transform: `rotate(${-360 * turns}deg)` }}>{on ? '+' : '-'}</span> {kind}
+        </button>
+    )
+}
+
 interface Props {
     // 0 lists every sport
     sportId: number
     inplay: boolean
     // As on mastan99.com, a phone's in-play list scrolls inside its own box
     boxed: boolean
+    // What follows the list waits for it, so it never jumps up into its place
+    children?: ReactNode
 }
 
-export default function MatchList({ sportId, inplay, boxed }: Props) {
+export default function MatchList({ sportId, inplay, boxed, children }: Props) {
     const [searchParams] = useSearchParams()
     const competition = searchParams.get('competition')
     const { events: everything } = useLayout()
@@ -131,19 +148,9 @@ export default function MatchList({ sportId, inplay, boxed }: Props) {
         )
     }, [data, everything, inplay, sportId, competition, kinds, viewBy, pins])
 
-    const pill = (kind: EventKind) => {
-        const on = kinds.includes(kind)
-        return (
-            <button
-                type="button"
-                className={`pill ${on ? 'on' : ''}`}
-                onClick={() => setKinds((k) => (on ? k.filter((x) => x !== kind) : [...k, kind]))}
-                aria-pressed={on}
-            >
-                {on ? '+' : '-'} {kind}
-            </button>
-        )
-    }
+    const pill = (kind: EventKind) => (
+        <Pill kind={kind} on={kinds.includes(kind)} onToggle={() => setKinds((k) => (k.includes(kind) ? k.filter((x) => x !== kind) : [...k, kind]))} />
+    )
 
     return (
         <>
@@ -171,7 +178,8 @@ export default function MatchList({ sportId, inplay, boxed }: Props) {
                 <b>Game</b>
                 <span className="ev-cols"><b>1</b><b>X</b><b>2</b></span>
             </div>
-            <div className={`ev-list ${boxed ? 'boxed' : ''}`}>
+            {loading && <ListLoader label="Loading matches" />}
+            {!loading && <div className={`ev-list ${boxed ? 'boxed' : ''}`}>
                 {events.map((e, i) => (
                     <Fragment key={e.event_id}>
                         {viewBy === 'COMPETITIONS' && events[i - 1]?.competition !== e.competition && (
@@ -180,10 +188,9 @@ export default function MatchList({ sportId, inplay, boxed }: Props) {
                         <EventRow event={e} showSport={inplay} pinned={pins.includes(e.event_id)} onPin={() => togglePin(e.event_id)} />
                     </Fragment>
                 ))}
-                {!events.length && (
-                    <p className="no-records">{loading ? 'Loading matches…' : error ?? 'No real-time records found'}</p>
-                )}
-            </div>
+                {!events.length && <p className="no-records">{error ?? 'No real-time records found'}</p>}
+            </div>}
+            {!loading && children}
         </>
     )
 }

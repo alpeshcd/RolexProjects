@@ -1,80 +1,67 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { usePageTitle } from '../components/Layout'
+import Report from '../components/Report'
 import { api } from '../lib/api'
-import { fmtAmount, fmtDateTime, isoDay } from '../lib/format'
+import { fmtMoney, fmtStamp, lastDays } from '../lib/format'
 import { usePolling } from '../lib/usePolling'
+import type { StatementRow } from '../types'
 
-function lastDays(n: number) {
-    const end = new Date()
-    const start = new Date()
-    start.setDate(start.getDate() - n)
-    return { start_date: isoDay(start), end_date: isoDay(end) }
+type Kind = 'transfer' | 'sports' | 'casino'
+
+function kindOf(row: StatementRow): Kind {
+    if (row.type === 'Deposit' || row.type === 'Withdraw') return 'transfer'
+    return row.type === 'Profit & Loss' ? 'sports' : 'casino'
 }
+
+// A settled market's entry reads "Cricket / match / market / Winner: …"
+function sportOf(row: StatementRow): string {
+    const kind = kindOf(row)
+    if (kind === 'casino') return 'Casino'
+    return kind === 'sports' ? (row.description ?? '').split(' / ')[0] : ''
+}
+
+const COLUMNS = ['Sr No', 'Date', 'Credit', 'Debit', 'Balance', 'Sports', 'Remark']
 
 export default function Statement() {
     usePageTitle('Account Statement')
-    const [form, setForm] = useState(() => lastDays(30))
-    const [range, setRange] = useState(form)
-    const { data, error, loading } = usePolling(() => api.statement(range), 30000, `${range.start_date}|${range.end_date}`)
-    const rows = data ?? []
+    const [form, setForm] = useState(() => ({ ...lastDays(14), kind: '' as Kind | '' }))
+    const [shown, setShown] = useState(form)
+    const { start_date, end_date, kind } = shown
+    const { data, error, loading, reload } = usePolling(() => api.statement({ start_date, end_date }), 30000, `${start_date}|${end_date}`)
+    const list = (data ?? []).filter((r) => !kind || kindOf(r) === kind)
 
     const submit = (e: FormEvent) => {
         e.preventDefault()
-        setRange(form)
+        setShown(form)
+        reload()
     }
 
+    const rows = list.map((r, i) => (
+        <tr key={r.id}>
+            <td>{i + 1}</td>
+            <td>{fmtStamp(r.date)}</td>
+            <td className="pos">{r.debit ? '-' : fmtMoney(r.credit)}</td>
+            <td className="neg">{r.debit ? fmtMoney(r.debit) : '-'}</td>
+            <td className={r.balance < 0 ? 'neg' : 'pos'}>{fmtMoney(r.balance)}</td>
+            <td>{sportOf(r)}</td>
+            <td className="report-remark">{kindOf(r) === 'sports' ? <Link to="/bet-history">{r.description || r.type}</Link> : r.description || r.type}</td>
+        </tr>
+    ))
+
     return (
-        <div className="page">
-            <div className="page-head">
-                <h1>ACCOUNT STATEMENT</h1>
-            </div>
-            <form className="toolbar" onSubmit={submit}>
-                <label className="inline-field">
-                    From
-                    <input type="date" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} />
-                </label>
-                <label className="inline-field">
-                    To
-                    <input type="date" value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value })} />
-                </label>
-                <button type="submit" className="btn btn-primary">
-                    Search
-                </button>
+        <Report title="Account Statement" columns={COLUMNS} rows={rows} loading={loading} error={error} striped>
+            <form className="report-filter" onSubmit={submit}>
+                <input type="date" value={form.start_date} max={form.end_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} aria-label="From" required />
+                <input type="date" value={form.end_date} min={form.start_date} onChange={(e) => setForm({ ...form, end_date: e.target.value })} aria-label="To" required />
+                <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as Kind | '' })} aria-label="Entries">
+                    <option value="">All</option>
+                    <option value="transfer">Deposit/Withdraw</option>
+                    <option value="sports">Sports</option>
+                    <option value="casino">Casino</option>
+                </select>
+                <button type="submit">Submit</button>
             </form>
-            <div className="table-scroll">
-                <table className="data-table">
-                    <thead>
-                        <tr>
-                            <th>Date</th>
-                            <th>Description</th>
-                            <th className="num">Credit</th>
-                            <th className="num">Debit</th>
-                            <th className="num">Balance</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {rows.map((r) => (
-                            <tr key={r.id}>
-                                <td className="nowrap">{fmtDateTime(r.date)}</td>
-                                <td>
-                                    {r.description || r.type}
-                                    {r.description && r.type && <small>{r.type}</small>}
-                                </td>
-                                <td className="num pos">{r.credit ? fmtAmount(r.credit) : ''}</td>
-                                <td className="num neg">{r.debit ? fmtAmount(r.debit) : ''}</td>
-                                <td className="num">{fmtAmount(r.balance)}</td>
-                            </tr>
-                        ))}
-                        {!rows.length && (
-                            <tr>
-                                <td colSpan={5} className="empty-cell">
-                                    {loading ? 'Loading…' : error ?? 'No entries in this period'}
-                                </td>
-                            </tr>
-                        )}
-                    </tbody>
-                </table>
-            </div>
-        </div>
+        </Report>
     )
 }

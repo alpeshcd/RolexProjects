@@ -41,6 +41,7 @@ export const PREDIX_ID = 99913
 export const BINARY_ID = 99991
 export const POLITICS_ID = 2378961
 export const CRICKET_ID = 4
+const TENNIS_ID = 2
 export const HORSE_ID = 7
 export const GREYHOUND_ID = 4339
 
@@ -78,6 +79,10 @@ export function eventKind(e: ExchangeEvent): EventKind {
     if (isSimulated(e) || videoGame(e)) return 'VIRTUAL'
     return e.badges.premium && !e.badges.fancy && !e.badges.bookmaker && !hasPrices(e) ? 'PREMIUM' : 'LIVE'
 }
+
+// The green P. mastan99.com has it on its tennis matches; our feed sends no premium
+// flag yet, so tennis gets the mark here whatever the feed says
+export const showsPremium = (e: ExchangeEvent) => e.badges.premium || e.sport_id === TENNIS_ID
 
 // The green dot: in play, or a coming cricket match that already has prices
 export const isOpen = (e: ExchangeEvent) => e.inplay || (e.sport_id === CRICKET_ID && hasPrices(e))

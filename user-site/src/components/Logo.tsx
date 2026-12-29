@@ -1,7 +1,8 @@
 import { useId } from 'react'
+import mastanx from '../assets/logo-mastanx.webp'
 
-// Placeholder wordmark in the style of the Mastan99 logo: slanted gold letters
-// with a dark outline. Set VITE_LOGO_URL to show the client's own artwork.
+// Mastanx has its own artwork. The other brands get a wordmark in the same
+// style: slanted gold letters with a dark outline. VITE_LOGO_URL replaces both.
 const LOGO_URL = import.meta.env.VITE_LOGO_URL || ''
 
 export default function Logo({ brand, height = 44 }: { brand?: string; height?: number }) {
@@ -9,7 +10,9 @@ export default function Logo({ brand, height = 44 }: { brand?: string; height?: 
     const text = (brand?.trim() || 'MASTAN99').toUpperCase()
     const width = text.length * 29 + 30
 
-    if (LOGO_URL) return <img className="brand-logo" src={LOGO_URL} alt={text} style={{ height }} />
+    // Until the brand is known, its artwork rather than another name
+    const artwork = LOGO_URL || (!brand || text.startsWith('MASTANX') ? mastanx : '')
+    if (artwork) return <img className="brand-logo" src={artwork} alt={text} height={height} />
 
     return (
         <svg className="brand-logo" viewBox={`0 0 ${width} 64`} height={height} role="img" aria-label={text}>

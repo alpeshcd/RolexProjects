@@ -60,5 +60,7 @@ export function usePolling<T>(fetcher: () => Promise<T>, intervalMs: number, key
     }, [intervalMs, key, tick])
 
     const reload = useCallback(() => setTick((t) => t + 1), [])
-    return { data, error, loading, reload, setData }
+    // Until the effect above has run for a new key, the state still belongs to the old one
+    const stale = lastKey.current !== key
+    return { data: stale ? null : data, error: stale ? null : error, loading: stale || loading, reload, setData }
 }

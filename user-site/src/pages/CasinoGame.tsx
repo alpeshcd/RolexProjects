@@ -7,6 +7,7 @@ import { api, ApiError } from '../lib/api'
 import { lastGameClosed, leaveGame, onGameExit } from '../lib/casinoSession'
 import { readFavourites, toggleFavourite } from '../lib/favourites'
 import { fmtAmount } from '../lib/format'
+import { rememberPlayed } from '../lib/recents'
 import type { CasinoLaunch, CasinoWallet } from '../types'
 
 const QUICK_AMOUNTS = [500, 1000, 5000, 10000]
@@ -104,6 +105,10 @@ export default function CasinoGame() {
             cancelled = true
         }
     }, [ready, accountId, attempt, open, refresh])
+
+    useEffect(() => {
+        if (launch && accountId) rememberPlayed(accountId, launch.table_id)
+    }, [launch, accountId])
 
     // Leaving brings what is left in the game back to the balance
     useEffect(() => {

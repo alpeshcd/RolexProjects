@@ -2,10 +2,9 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { api } from '../lib/api'
 import { fmtAmount, tickDown, tickUp } from '../lib/format'
+import { quickStakes } from '../lib/stakes'
 import type { Selection } from '../types'
 import { useLayout } from './Layout'
-
-const QUICK_STAKES = [100, 500, 1000, 5000, 10000, 25000, 50000, 100000]
 
 // Bookmaker rates are shown as 45 for 1.45 decimal odds
 export function decimalOdds(sel: Pick<Selection, 'marketType'>, rate: number): number {
@@ -32,6 +31,7 @@ export default function BetSlip({ eventId, selection, inplay, onChange, onCancel
     const { toast, openAuth } = useLayout()
     const [rate, setRate] = useState(selection.rate)
     const [stake, setStake] = useState('')
+    const [quick] = useState(quickStakes)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
@@ -114,9 +114,9 @@ export default function BetSlip({ eventId, selection, inplay, onChange, onCancel
                 </label>
             </div>
             <div className="quick-stakes">
-                {QUICK_STAKES.filter((s) => s <= selection.max).map((s) => (
-                    <button type="button" key={s} onClick={() => setStake(String(s))} disabled={busy}>
-                        {s >= 1000 ? `${s / 1000}K` : s}
+                {quick.filter((s) => s.value <= selection.max).map((s, i) => (
+                    <button type="button" key={i} onClick={() => setStake(String(s.value))} disabled={busy}>
+                        {s.label}
                     </button>
                 ))}
             </div>

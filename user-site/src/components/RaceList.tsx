@@ -5,6 +5,7 @@ import { fmtTime } from '../lib/format'
 import { usePolling } from '../lib/usePolling'
 import type { ExchangeEvent } from '../types'
 import Icon from './icons'
+import ListLoader from './ListLoader'
 
 const REFRESH_MS = 15000
 
@@ -37,9 +38,8 @@ export default function RaceList({ sportId }: { sportId: number }) {
     const codes = [...countries.keys()]
     const country = codes.includes(picked) ? picked : codes[0]
 
-    if (!country) {
-        return <p className="no-records">{loading ? 'Loading races…' : error ?? 'No real-time records found'}</p>
-    }
+    if (loading) return <ListLoader label="Loading races" />
+    if (!country) return <p className="no-records">{error ?? 'No real-time records found'}</p>
     return (
         <div className="races">
             <div className="race-countries scroll-x" role="group" aria-label="Countries">

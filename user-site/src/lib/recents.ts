@@ -1,7 +1,7 @@
 // The tile a player opened last comes first in the section it was opened from.
 // Kept on this device, one list per section.
 const KEY = 'recent-tiles'
-const MAX = 12
+const MAX = 24
 
 function readAll(): Record<string, string[]> {
     try {
@@ -23,9 +23,19 @@ export function rememberTile(section: string, id: string) {
     }
 }
 
-export function recentFirst<T>(section: string, items: T[], idOf: (item: T) => string): T[] {
+const recentIds = (section: string): string[] => {
     const saved = readAll()[section]
-    if (!Array.isArray(saved)) return items
+    return Array.isArray(saved) ? saved : []
+}
+
+// The casino games an account has opened, for the lobby's Recent tab
+const playedBy = (accountId: number) => `played-${accountId}`
+export const rememberPlayed = (accountId: number, tableId: string) => rememberTile(playedBy(accountId), tableId)
+export const playedIds = (accountId: number) => recentIds(playedBy(accountId))
+
+export function recentFirst<T>(section: string, items: T[], idOf: (item: T) => string): T[] {
+    const saved = recentIds(section)
+    if (!saved.length) return items
     const rank = (item: T) => {
         const i = saved.indexOf(idOf(item))
         return i < 0 ? saved.length : i

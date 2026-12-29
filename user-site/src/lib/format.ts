@@ -4,6 +4,13 @@ export function fmtAmount(value: number | null | undefined): string {
     return amountFormat.format(value ?? 0)
 }
 
+const moneyFormat = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+// 1500 -> "1,500.00", in the header and the reports
+export function fmtMoney(value: number): string {
+    return moneyFormat.format(value)
+}
+
 // 2.30 -> "2.3", 6.00 -> "6"
 export function fmtPrice(value: number): string {
     return String(Number(value.toFixed(2)))
@@ -16,13 +23,10 @@ function parse(iso: string): Date {
     return new Date(/[zZ]|[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`)
 }
 
-// "28/10/2026 09:30:00 AM" in the viewer's time zone
-export function fmtDateTime(iso: string | null | undefined): string {
-    if (!iso) return '-'
+// "2026-10-28 09:30" in the viewer's time zone, in the reports
+export function fmtStamp(iso: string): string {
     const d = parse(iso)
-    if (Number.isNaN(d.getTime())) return '-'
-    const h = d.getHours() % 12 || 12
-    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(h)}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${d.getHours() < 12 ? 'AM' : 'PM'}`
+    return Number.isNaN(d.getTime()) ? '-' : `${isoDay(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 // Match start times are always shown in Indian time, whatever the viewer's zone
@@ -70,6 +74,13 @@ export function fmtK(value: number): string {
 // yyyy-mm-dd for <input type="date">
 export function isoDay(d: Date): string {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+// The last `n` days up to today, for the reports' date filters
+export function lastDays(n: number) {
+    const start = new Date()
+    start.setDate(start.getDate() - n)
+    return { start_date: isoDay(start), end_date: isoDay(new Date()) }
 }
 
 // Price ladder steps, as on the exchange: 1.01, 1.02 … 2.02, 2.04 … 3.05 …

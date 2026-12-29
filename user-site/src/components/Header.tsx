@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
-import { fmtAmount, fmtEventDate } from '../lib/format'
+import { fmtAmount, fmtMoney, fmtEventDate } from '../lib/format'
 import { sportIcon } from '../lib/nav'
+import { NEWS, NEWS_PLAIN } from '../lib/news'
 import Icon from './icons'
 import { useLayout } from './Layout'
 import Logo from './Logo'
@@ -41,19 +42,18 @@ function UserMenu() {
         <div className="dd" ref={ref}>
             <button type="button" className="dd-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
                 <span>{account.username}</span>
-                <Icon name="chevron" size={11} />
+                <Icon name="chevron" size={15} />
             </button>
             {open && (
                 <div className="dd-menu" onClick={() => setOpen(false)}>
-                    <div className="dd-balance">
-                        <span>Main balance</span>
-                        <b>{fmtAmount(account.balance)}</b>
-                    </div>
-                    <Link to="/bets" className="dd-item">My Bets</Link>
                     <Link to="/statement" className="dd-item">Account Statement</Link>
-                    {!account.is_demo && <Link to="/change-password" className="dd-item">Change Password</Link>}
-                    <Link to="/rules" className="dd-item">Rules</Link>
-                    <button type="button" className="dd-item dd-logout" onClick={logout}>Logout</button>
+                    <Link to="/bet-history" className="dd-item">Bet History</Link>
+                    <Link to="/bets" className="dd-item">Unsettled Bet</Link>
+                    <Link to="/button-values" className="dd-item">Set Button Values</Link>
+                    <Link to="/change-password" className="dd-item">Change Password</Link>
+                    <Link to="/rules" className="dd-item m-only">Rules</Link>
+                    <hr />
+                    <button type="button" className="dd-item dd-logout" onClick={logout}>Signout</button>
                 </div>
             )}
         </div>
@@ -126,8 +126,8 @@ export default function Header() {
             {account ? (
                 <div className="topbar-account">
                     <div className="balance-box">
-                        <span>Bal: <b>{fmtAmount(account.available)}</b></span>
-                        <span>Exp: <b>{fmtAmount(account.exposure)}</b></span>
+                        <span>Balance: <b>{fmtMoney(account.available)}</b></span>
+                        <Link to="/bets">Exposure: <b>{account.exposure ? fmtAmount(account.exposure) : 0}</b></Link>
                     </div>
                     <UserMenu />
                 </div>
@@ -137,6 +137,7 @@ export default function Header() {
                     <button type="button" className="btn-login" onClick={() => openAuth('login')}>Login</button>
                 </div>
             )}
+            {account && <div className="news" role="note" aria-label={NEWS_PLAIN}><span aria-hidden="true">{NEWS}</span></div>}
         </div>
     )
 }

@@ -10,6 +10,8 @@ export default defineConfig(({ mode }) => {
 
     return {
         plugins: [react()],
+        // The casino's many small icons stay files of their own, out of the script
+        build: { assetsInlineLimit: 0 },
         server: {
             port: 5175,
             strictPort: true,

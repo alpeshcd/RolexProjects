@@ -74,6 +74,8 @@ function Sidebar({ events, tables }: { events: ExchangeEvent[]; tables: CasinoTa
         }
         return map
     }, [events])
+    // As on mastan99.com only sports with matches are listed
+    const listed = events.length ? TREE_SPORTS.filter((s) => competitions.has(s.id)) : TREE_SPORTS
 
     return (
         <aside className="sidebar d-only" aria-label="Sports directory">
@@ -88,7 +90,7 @@ function Sidebar({ events, tables }: { events: ExchangeEvent[]; tables: CasinoTa
             </button>
             {sports && (
                 <div className="tree">
-                    {TREE_SPORTS.map((s) => (
+                    {listed.map((s) => (
                         <div key={s.id}>
                             <TreeToggle label={s.name} open={!!open[s.id]} onClick={() => toggle(String(s.id))} />
                             {open[s.id] && (
@@ -110,7 +112,7 @@ function Sidebar({ events, tables }: { events: ExchangeEvent[]; tables: CasinoTa
                                             </div>
                                         )
                                     })}
-                                    {!competitions.get(s.id) && <span>No matches</span>}
+                                    {!events.length && <span>No matches</span>}
                                 </div>
                             )}
                         </div>
@@ -260,9 +262,7 @@ export default function Layout() {
             <Footer />
             {signedIn && <WhatsAppChat />}
 
-            {modal && (
-                <AuthModal mode={modal} onClose={closeAuth} onMode={setAuthMode} />
-            )}
+            <AuthModal mode={modal} onClose={closeAuth} onMode={setAuthMode} />
 
             <div className="toasts" role="status" aria-live="polite">
                 {toasts.map((t) => (

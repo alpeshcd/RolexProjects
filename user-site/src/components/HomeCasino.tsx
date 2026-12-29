@@ -1,38 +1,32 @@
 import { useMemo, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { useAuth } from '../auth/AuthContext'
+import { Link, useLocation } from 'react-router-dom'
 import { readFavourites } from '../lib/favourites'
+import { gamePicture } from '../lib/pictures'
 import { recentFirst, rememberTile } from '../lib/recents'
 import { LAUNCH_TILES, PROVIDER_TILES, tileLink, TOP_TILES, type HomeTile } from '../lib/tiles'
 import type { CasinoTable } from '../types'
-import { GameTile } from './CasinoTiles'
+import { ArtColours } from './artPieces'
+import { GameTile, useMissingGame } from './CasinoTiles'
 import { useLayout } from './Layout'
-import TileArt, { TileArtColours, type TileKind } from './TileArt'
+import TileArt, { type TileKind } from './TileArt'
 
 const NO_TABLES: CasinoTable[] = []
 
 function Tile({ tile, kind }: { tile: HomeTile; kind: TileKind }) {
-    const { account } = useAuth()
-    const { tables, openAuth } = useLayout()
+    const { tables } = useLayout()
     const { pathname, search } = useLocation()
-    const navigate = useNavigate()
+    const missing = useMissingGame()
+    // A tile that stands for one game wears that game's picture
+    const picture = tile.game && gamePicture(tile.name)
     const to = tileLink(tile, tables ?? NO_TABLES)
-    const remember = () => rememberTile(kind, tile.id)
     const body = (
         <>
-            <TileArt kind={kind} id={tile.id} />
+            {picture ? <img src={picture} alt="" loading="lazy" /> : <TileArt kind={kind} id={tile.id} />}
             {kind === 'launch' && <span className="game-name">{tile.name}</span>}
         </>
     )
-    if (to) return <Link to={to} state={{ from: pathname + search }} className="game-tile" aria-label={tile.name} onClick={remember}>{body}</Link>
-    // As on mastan99.com a visitor is asked to log in first. After that the
-    // lobby says whether the provider has the game yet.
-    const open = () => {
-        if (!account) return openAuth('login')
-        remember()
-        navigate(`/casino?q=${encodeURIComponent(tile.name)}`)
-    }
-    return <button type="button" className="game-tile" aria-label={tile.name} onClick={open}>{body}</button>
+    if (to) return <Link to={to} state={{ from: pathname + search }} className="game-tile" aria-label={tile.name} onClick={() => rememberTile(kind, tile.id)}>{body}</Link>
+    return <button type="button" className="game-tile" aria-label={tile.name} onClick={() => missing(tile.name)}>{body}</button>
 }
 
 const Tiles = ({ list, kind, className }: { list: HomeTile[]; kind: TileKind; className: string }) => (
@@ -49,7 +43,7 @@ export default function HomeCasino() {
     )
     return (
         <section className="home-casino">
-            <TileArtColours />
+            <ArtColours />
             <Tiles list={TOP_TILES} kind="top" className="top-games" />
             <h2 className="casino-heading">New Launch</h2>
             <Tiles list={LAUNCH_TILES} kind="launch" className="launch-grid" />

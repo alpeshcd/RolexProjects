@@ -2,15 +2,17 @@ import type { ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthContext'
 import Layout from './components/Layout'
+import BetHistory from './pages/BetHistory'
+import ButtonValues from './pages/ButtonValues'
 import ChangePassword from './pages/ChangePassword'
 import Casino from './pages/Casino'
 import CasinoGame from './pages/CasinoGame'
 import EventPage from './pages/EventPage'
 import Home from './pages/Home'
-import MyBets from './pages/MyBets'
 import Others from './pages/Others'
 import Rules from './pages/Rules'
 import Statement from './pages/Statement'
+import UnsettledBets from './pages/UnsettledBets'
 
 function RequireAuth({ children }: { children: ReactNode }) {
     const { ready, account } = useAuth()
@@ -57,7 +59,15 @@ export default function App() {
                             path="/bets"
                             element={
                                 <RequireAuth>
-                                    <MyBets />
+                                    <UnsettledBets />
+                                </RequireAuth>
+                            }
+                        />
+                        <Route
+                            path="/bet-history"
+                            element={
+                                <RequireAuth>
+                                    <BetHistory />
                                 </RequireAuth>
                             }
                         />
@@ -74,6 +84,14 @@ export default function App() {
                             element={
                                 <RequireAuth>
                                     <ChangePassword />
+                                </RequireAuth>
+                            }
+                        />
+                        <Route
+                            path="/button-values"
+                            element={
+                                <RequireAuth>
+                                    <ButtonValues />
                                 </RequireAuth>
                             }
                         />
