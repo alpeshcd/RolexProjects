@@ -21,6 +21,13 @@ function sportOf(row: StatementRow): string {
     return kind === 'sports' ? (row.description ?? '').split(' / ')[0] : ''
 }
 
+// Chips moved by the upline read as they do on mastan99.com
+function remarkOf(row: StatementRow): string {
+    if (row.type === 'Deposit') return 'B-Deposit From Up-line'
+    if (row.type === 'Withdraw') return 'B-Withdraw From Up-line'
+    return row.description || row.type || ''
+}
+
 const COLUMNS = ['Sr No', 'Date', 'Credit', 'Debit', 'Balance', 'Sports', 'Remark']
 
 export default function Statement() {
@@ -41,11 +48,11 @@ export default function Statement() {
         <tr key={r.id}>
             <td>{i + 1}</td>
             <td>{fmtStamp(r.date)}</td>
-            <td className="pos">{r.debit ? '-' : fmtMoney(r.credit)}</td>
-            <td className="neg">{r.debit ? fmtMoney(r.debit) : '-'}</td>
-            <td className={r.balance < 0 ? 'neg' : 'pos'}>{fmtMoney(r.balance)}</td>
+            <td>{r.debit ? '-' : <span className="pos">{fmtMoney(r.credit)}</span>}</td>
+            <td>{r.debit ? <span className="neg">{fmtMoney(r.debit)}</span> : '-'}</td>
+            <td><span className={r.balance < 0 ? 'neg' : 'pos'}>{fmtMoney(r.balance)}</span></td>
             <td>{sportOf(r)}</td>
-            <td className="report-remark">{kindOf(r) === 'sports' ? <Link to="/bet-history">{r.description || r.type}</Link> : r.description || r.type}</td>
+            <td className="report-remark">{kindOf(r) === 'sports' ? <Link to="/bet-history">{r.description || r.type}</Link> : remarkOf(r)}</td>
         </tr>
     ))
 

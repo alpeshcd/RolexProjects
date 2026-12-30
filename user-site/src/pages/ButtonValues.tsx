@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useLayout, usePageTitle } from '../components/Layout'
-import { DEFAULT_STAKES, quickStakes, saveStakes, type Stake } from '../lib/stakes'
+import { quickStakes, saveStakes, type Stake } from '../lib/stakes'
 
 const asText = (stakes: Stake[]) => stakes.map((s) => ({ label: s.label, value: String(s.value) }))
 
@@ -21,7 +21,7 @@ export default function ButtonValues() {
             return
         }
         setError(null)
-        if (saveStakes(stakes)) toast('Button values saved')
+        if (saveStakes(stakes)) toast('Button values updated')
         else setError('This browser does not allow saving. Turn off private browsing and try again.')
     }
 
@@ -33,7 +33,7 @@ export default function ButtonValues() {
                     <b>Price Label</b>
                     <b>Price Value</b>
                     {rows.map((r, i) => [
-                        <input key={`label-${i}`} value={r.label} maxLength={8} onChange={(e) => change(i, { label: e.target.value })} aria-label={`Label of button ${i + 1}`} required />,
+                        <input key={`label-${i}`} value={r.label} maxLength={7} onChange={(e) => change(i, { label: e.target.value })} aria-label={`Label of button ${i + 1}`} required />,
                         <input
                             key={`value-${i}`}
                             inputMode="numeric"
@@ -45,8 +45,7 @@ export default function ButtonValues() {
                     ])}
                 </div>
                 {error && <p className="form-error" role="alert">{error}</p>}
-                <button type="submit">Save</button>
-                <button type="button" className="plain" onClick={() => setRows(asText(DEFAULT_STAKES))}>Reset</button>
+                <button type="submit">Update</button>
             </form>
         </div>
     )

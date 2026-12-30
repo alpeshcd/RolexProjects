@@ -59,7 +59,7 @@ export default function BetHistory() {
     )
 
     return (
-        <Report title="Bet History" columns={COLUMNS} rows={rows} loading={loading} error={error} striped footer={pager}>
+        <Report title="Bet History" className="report-history" columns={COLUMNS} rows={rows} loading={loading} error={error} striped footer={pager}>
             <form className="report-filter low" onSubmit={submit}>
                 <select value={form.sport} onChange={(e) => setForm({ ...form, sport: e.target.value })} aria-label="Sport">
                     <option value="">All Sports</option>

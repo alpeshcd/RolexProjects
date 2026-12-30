@@ -4,11 +4,9 @@ export function fmtAmount(value: number | null | undefined): string {
     return amountFormat.format(value ?? 0)
 }
 
-const moneyFormat = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-
-// 1500 -> "1,500.00", in the header and the reports
+// 1500 -> "1500.00": the header and the reports, without commas as on mastan99.com
 export function fmtMoney(value: number): string {
-    return moneyFormat.format(value)
+    return (value || 0).toFixed(2)
 }
 
 // 2.30 -> "2.3", 6.00 -> "6"

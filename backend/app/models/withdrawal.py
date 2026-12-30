@@ -33,3 +33,17 @@ class Withdrawal(Base):
     canceled_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class WithdrawAccount(Base):
+    """A bank account a player saved on the player site to withdraw to."""
+    __tablename__ = "withdraw_accounts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, index=True, nullable=False)
+    username = Column(String(50), index=True, nullable=False)
+    account_name = Column(String(150), nullable=False)
+    account_no = Column(String(100), nullable=False)
+    ifsc_code = Column(String(50), nullable=False)
+    bank_name = Column(String(100), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)

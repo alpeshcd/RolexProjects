@@ -159,7 +159,8 @@ function RaceState({ closed, start }: { closed: string | null; start: string }) 
 }
 
 // `raceStart` marks a race: its title is the race's own (distance and class)
-export function MatchOdds({ market, remark, raceStart, ...props }: MarketProps & { market: MatchOddsMarket; remark?: string; raceStart?: string }) {
+// `cashout` adds the Cashout and Loss Cut buttons, which mastan99.com shows on cricket only
+export function MatchOdds({ market, remark, raceStart, cashout = false, ...props }: MarketProps & { market: MatchOddsMarket; remark?: string; raceStart?: string; cashout?: boolean }) {
     const closed = closedLabel(market.status)
     const toLevel = (ps: PriceSize | undefined) => (ps ? { rate: ps.price, note: String(Number(ps.size.toFixed(2))) } : null)
     return (
@@ -167,7 +168,7 @@ export function MatchOdds({ market, remark, raceStart, ...props }: MarketProps &
             {raceStart ? (
                 <MarketTitle>{market.name} <RaceState closed={closed} start={raceStart} /></MarketTitle>
             ) : (
-                <MarketTitle cashout info={`Stake ${fmtAmount(market.min)} to ${fmtAmount(market.max)}`}>Match Odds</MarketTitle>
+                <MarketTitle cashout={cashout} info={`Stake ${fmtAmount(market.min)} to ${fmtAmount(market.max)}`}>Match Odds</MarketTitle>
             )}
             <RunnerTable
                 type="match_odds"
@@ -185,7 +186,7 @@ export function Bookmaker({ market, remark, title = 'BOOKMAKER', ...props }: Mar
     const note = fmtK(market.max)
     return (
         <section className="market">
-            <MarketTitle info={`Stake ${fmtAmount(market.min)} to ${fmtAmount(market.max)}`}>{title}</MarketTitle>
+            <MarketTitle cashout={title === 'BOOKMAKER'} info={`Stake ${fmtAmount(market.min)} to ${fmtAmount(market.max)}`}>{title}</MarketTitle>
             <RunnerTable
                 type="bookmaker"
                 market={market}
@@ -264,6 +265,7 @@ function FancyRow({ line, oddEven, onPick }: { line: FancyLine; oddEven: boolean
 export function FancyMarkets({ fancy, onPick }: { fancy: FancyLine[]; onPick: () => void }) {
     const mobile = useIsMobile()
     const [tab, setTab] = useState<'ALL' | FancyGroup>('ALL')
+    const [view, setView] = useState<'fancy' | 'premium'>('fancy')
     if (!fancy.length) return null
 
     const groups = FANCY_GROUPS.map((name) => ({ name, lines: fancy.filter((l) => fancyGroup(l) === name) })).filter(
@@ -274,7 +276,20 @@ export function FancyMarkets({ fancy, onPick }: { fancy: FancyLine[]; onPick: ()
 
     return (
         <section className="fancy">
-            <div className="fancy-title"><span>Fancy</span></div>
+            <div className="fancy-title">
+                <button type="button" className={view === 'fancy' ? 'active' : ''} aria-pressed={view === 'fancy'} onClick={() => setView('fancy')}>
+                    <span>Fancy</span>
+                </button>
+                <button type="button" className={view === 'premium' ? 'active' : ''} aria-pressed={view === 'premium'} onClick={() => setView('premium')}>
+                    <span>
+                        Premium<em>new</em>
+                    </span>
+                </button>
+            </div>
+            {view === 'premium' ? (
+                <p className="no-records">No premium markets are open for this match right now.</p>
+            ) : (
+            <>
             <div className="fancy-tabs">
                 {(['ALL', ...FANCY_GROUPS] as const).map((t) => (
                     <button key={t} type="button" className={tab === t ? 'active' : ''} aria-pressed={tab === t} onClick={() => setTab(t)}>
@@ -305,6 +320,8 @@ export function FancyMarkets({ fancy, onPick }: { fancy: FancyLine[]; onPick: ()
                 ))}
             </div>
             {!groups.length && <p className="no-records">No real-time records found</p>}
+            </>
+            )}
         </section>
     )
 }

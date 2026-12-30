@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 190" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#040d24"/>
+      <stop offset="1" stop-color="#0d2a5c"/>
+    </linearGradient>
+    <linearGradient id="field" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c6e33"/>
+      <stop offset="1" stop-color="#3f8a3c"/>
+    </linearGradient>
+    <linearGradient id="pitch" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8a4434"/>
+      <stop offset="1" stop-color="#a65644"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.35" r="0.6">
+      <stop offset="0" stop-color="#3f7fd6" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#3f7fd6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Night sky and the stands -->
+  <rect width="760" height="190" fill="url(#sky)"/>
+  <rect width="760" height="110" fill="url(#glow)"/>
+  <path d="M0 8 Q380 -14 760 8 V22 Q380 2 0 22 Z" fill="#06142f"/>
+  <path d="M0 22 Q380 2 760 22 V70 H0 Z" fill="#123d80"/>
+  <path d="M0 34 Q380 16 760 34" fill="none" stroke="#2e66b8" stroke-width="2" opacity="0.6"/>
+  <path d="M0 46 Q380 30 760 46" fill="none" stroke="#2e66b8" stroke-width="2" opacity="0.55"/>
+  <path d="M0 58 Q380 44 760 58" fill="none" stroke="#2e66b8" stroke-width="2" opacity="0.5"/>
+  <g stroke="#6f9fe6" stroke-width="1.5" opacity="0.35">
+    <path d="M40 28v38M95 25v41M150 22v44M205 20v46M260 18v48M315 17v49M370 16v50M425 16v50M480 17v49M535 18v48M590 20v46M645 22v44M700 25v41M745 28v38"/>
+  </g>
+  <!-- Boards along the boundary -->
+  <rect y="66" width="760" height="6" fill="#0a2349"/>
+
+  <!-- The outfield, mown in stripes -->
+  <rect y="72" width="760" height="118" fill="url(#field)"/>
+  <g fill="#ffffff" opacity="0.05">
+    <path d="M0 72h60l-40 118H0zM120 72h60l-70 118H50zM240 72h60l-30 118h-80zM360 72h40l10 118h-60zM460 72h60l60 118h-80zM580 72h60l90 118h-70zM700 72h60v118h-10z"/>
+  </g>
+
+  <!-- The pitch, its creases and the stumps at both ends -->
+  <path d="M34 106H726L760 190H0Z" fill="url(#pitch)"/>
+  <path d="M34 106H726" stroke="#c47a60" stroke-width="1.5" opacity="0.6"/>
+  <g stroke="#f1e6d0" stroke-width="1.2" opacity="0.55">
+    <path d="M62 106L44 190M698 106L716 190"/>
+  </g>
+  <g fill="#e9dcae">
+    <rect x="36" y="110" width="2" height="30" rx="1"/>
+    <rect x="40" y="110" width="2" height="30" rx="1"/>
+    <rect x="44" y="110" width="2" height="30" rx="1"/>
+    <rect x="714" y="110" width="2" height="30" rx="1"/>
+    <rect x="718" y="110" width="2" height="30" rx="1"/>
+    <rect x="722" y="110" width="2" height="30" rx="1"/>
+  </g>
+</svg>

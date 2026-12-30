@@ -33,7 +33,7 @@ export const LAUNCH_TILES: HomeTile[] = [
     { id: 'heist', name: 'Money Heist Expanded Bets', game: /money ?heist/i },
     { id: '7up', name: '7Up & 7Down', game: /7 ?up/i },
     { id: 'twist', name: 'TwistX', game: /twist ?x/i },
-    { id: 'rummy', name: 'Instant Rummy', game: /instant ?rummy/i },
+    { id: 'crazy', name: 'Crazy Spin', game: /crazy ?spin/i },
     { id: 'garuda', name: 'Golden Garuda 1000', game: /golden ?garuda/i },
     { id: 'skyward', name: 'Skyward Storm', game: /skyward/i },
     { id: 'fishing', name: 'Ice Fishing', game: /ice ?fishing/i },
@@ -64,9 +64,9 @@ export const PROVIDER_TILES: HomeTile[] = [
 // The provider row over the casino lobby, in mastan99.com's order
 export const LOBBY_PROVIDERS = [
     'FANTASY11', 'MAC88 LIVE', 'MAC88 FUN GAMES', 'MAC88 VIRTUALS', 'COLOR AND CHICKEN GAMES', 'MAC88 LIVE PREDICTION',
-    'MACSEXY', 'TURBOGAMES', 'EZUGI GAMING', 'JILI', 'BIKINI GAMES', 'GAMZIX', 'PASCAL', 'BETGAMES', 'KING MIDAS', 'TRISTAR',
-    'CREEDROOMZ', 'SMARTSOFT', 'POPOK', 'EVOLUTION', 'SPRIBE', 'EVOPLAY ENTERTAINMENT', 'MARBLE', 'SEXY', 'MILLION GAMES',
-    'MAC EXCITE', 'INSTA LIVE', 'COCK FIGHT', 'PREDIX', 'WORLI MATKA',
+    'MACSEXY', 'TURBOGAMES', 'CREEDROOMZ', 'JILI', 'BIKINI GAMES', 'GAMZIX', 'PASCAL', 'BETGAMES', 'KING MIDAS', 'TRISTAR',
+    'EZUGI GAMING', 'SMARTSOFT', 'EVOPLAY ENTERTAINMENT', 'EVOLUTION', 'SPRIBE', 'POPOK', 'MARBLE', 'SEXY', 'MILLION GAMES',
+    'MAC EXCITE', 'COCK FIGHT', 'INSTA LIVE', 'WORLI MATKA', 'PREDIX',
 ]
 
 const key = (name: string) => name.toUpperCase().replace(/\b(GAMING|GAMES|ENTERTAINMENT|STUDIOS?)\b|[^A-Z0-9]/g, '')

@@ -128,13 +128,25 @@ export interface CricketScore {
     message: string
     complete: boolean
     rr_series: number[]
-    batters: { name: string; runs: number }[]
+    // The stadium scoreboard: the side batting first is listed first
+    teams?: { name: string; short: string; score: { runs: number; wickets: number; overs: string; crr: number } | null }[]
+    rrr?: number | null
+    target_text?: string
+    last_ball?: string
+    partnership?: { runs: number; balls: number }
+    last_wicket?: { name: string; runs: number; balls: number } | null
+    // The over being bowled (or just finished) first, then the one before it
+    recent_overs?: { number: number; balls: string[] }[]
+    batters: { name: string; runs: number; balls?: number; fours?: number; sixes?: number; sr?: number; striker?: boolean }[]
+    bowler?: { name: string; overs: string; runs: number; maidens: number; wickets: number; eco: number } | null
 }
 
 export interface BallGameScore {
     type: string
     home: string
     away: string
+    // Tennis: the points in the game being played
+    points?: [string, string]
     status: string
 }
 
@@ -244,4 +256,50 @@ export interface CasinoWallet {
     max_amount: number
     session: CasinoPlaySession | null
     in_review: CasinoPlaySession[]
+}
+
+// ---- Deposits and withdrawals -------------------------------------------
+
+export type RequestStatus = 'Pending' | 'Approved' | 'Rejected' | 'Canceled'
+
+export interface DepositAccount {
+    id: number
+    name: string
+    type: string
+    account_number: string | null
+    ifsc_code: string | null
+    bank_name: string | null
+    qr_code_url: string | null
+    min_amount: number
+    max_amount: number
+}
+
+export interface DepositRequest {
+    id: number
+    deposit_id: number
+    utr_number: string
+    amount: number
+    status: RequestStatus
+    account_name: string | null
+    date: string
+}
+
+export interface WithdrawAccount {
+    id: number
+    account_name: string
+    account_no: string
+    ifsc_code: string
+    bank_name: string
+}
+
+export interface WithdrawalRequest {
+    id: number
+    withdrawal_id: number
+    amount: number
+    status: RequestStatus
+    account_name: string | null
+    account_no: string | null
+    bank_name: string | null
+    reason: string | null
+    date: string
 }
