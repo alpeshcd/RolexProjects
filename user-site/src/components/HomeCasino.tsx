@@ -45,11 +45,11 @@ export default function HomeCasino() {
         <section className="home-casino">
             <ArtColours />
             <Tiles list={TOP_TILES} kind="top" className="top-games" />
-            <h2 className="casino-heading">New Launch</h2>
+            <h2 className="casino-heading"><span>New Launch</span></h2>
             <Tiles list={LAUNCH_TILES} kind="launch" className="launch-grid" />
-            <h2 className="casino-heading">My Favourites</h2>
+            <h2 className="casino-heading"><span>My Favourites</span></h2>
             {starred.length > 0 && <div className="launch-grid">{starred.map((t) => <GameTile key={t.id} table={t} section="favourites" />)}</div>}
-            <h2 className="casino-heading">Our Providers</h2>
+            <h2 className="casino-heading"><span>Our Providers</span></h2>
             <Tiles list={PROVIDER_TILES} kind="provider" className="provider-grid" />
         </section>
     )

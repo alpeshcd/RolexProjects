@@ -32,13 +32,15 @@ function EventRow({ event, pinned, onPin, showSport }: { event: ExchangeEvent; p
     return (
         <div className="ev-row">
             <div className="ev-game">
-                {showSport && <Icon name={sportIcon(event.sport_id)} size={14} className="ev-sport" />}
-                <Link to={`/event/${id}`} className="ev-name">
-                    <b>{game?.emoji && <span className="ev-emoji" aria-hidden="true">{game.emoji} </span>}{event.name}</b>
-                    <span className="ev-slash"> / </span>
-                    <span className="ev-date">{fmtEventDate(event.open_date)}</span>
-                </Link>
-                {event.sport_id === BINARY_ID && <Link to={`/event/${id}`} className="ev-click" tabIndex={-1} aria-hidden="true">☚ Click here</Link>}
+                <div className="ev-title">
+                    {showSport && <Icon name={sportIcon(event.sport_id)} size={14} className="ev-sport" />}
+                    <Link to={`/event/${id}`} className="ev-name">
+                        <b>{game?.emoji && <span className="ev-emoji" aria-hidden="true">{game.emoji} </span>}{event.name}</b>
+                        <span className="ev-slash"> / </span>
+                        <span className="ev-date">{fmtEventDate(event.open_date)}</span>
+                    </Link>
+                    {event.sport_id === BINARY_ID && <Link to={`/event/${id}`} className="ev-click" tabIndex={-1} aria-hidden="true">☚ Click here</Link>}
+                </div>
                 <div className="ev-icons">
                     {isOpen(event) && <span title={event.inplay ? 'In play' : 'Betting open'}><i className="live-dot" /></span>}
                     {badges.tv && <span title="Live TV"><Icon name="tv" size={15} /></span>}
@@ -80,7 +82,7 @@ function Pill({ kind, on, onToggle }: { kind: EventKind; on: boolean; onToggle: 
     }
     return (
         <button type="button" className={`pill ${on ? 'on' : ''}`} onClick={press} aria-pressed={on}>
-            <span aria-hidden="true" style={{ transform: `rotate(${-360 * turns}deg)` }}>{on ? '+' : '-'}</span> {kind}
+            <span aria-hidden="true" style={{ transform: `rotate(${-360 * turns}deg)` }}>{on ? '+' : '-'}</span>{kind}
         </button>
     )
 }
@@ -155,9 +157,11 @@ export default function MatchList({ sportId, inplay, boxed, children }: Props) {
     return (
         <>
             <div className="filters">
-                {pill('LIVE')}
-                {pill('VIRTUAL')}
-                {pill('PREMIUM')}
+                <div className="pills">
+                    {pill('LIVE')}
+                    {pill('VIRTUAL')}
+                    {pill('PREMIUM')}
+                </div>
                 <label>
                     <b>View by:</b>
                     <select value={viewBy} onChange={(e) => setViewBy(e.target.value as typeof viewBy)}>

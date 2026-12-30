@@ -33,7 +33,7 @@ export default function UnsettledBets() {
     ))
 
     return (
-        <Report title="Un-Settled Bet" columns={COLUMNS} rows={rows} loading={loading} error={error}>
+        <Report title="Un-Settled Bet" className="report-open" columns={COLUMNS} rows={rows} loading={loading} error={error}>
             <div className="report-states" role="radiogroup" aria-label="Bets">
                 {STATES.map((s) => (
                     <label key={s}><input type="radio" name="bet-state" checked={state === s} onChange={() => setState(s)} />{s}</label>

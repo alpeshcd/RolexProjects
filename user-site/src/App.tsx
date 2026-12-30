@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthContext'
 import Layout from './components/Layout'
+import { Deposit, Withdraw } from './pages/Banking'
 import BetHistory from './pages/BetHistory'
 import ButtonValues from './pages/ButtonValues'
 import ChangePassword from './pages/ChangePassword'
@@ -92,6 +93,23 @@ export default function App() {
                             element={
                                 <RequireAuth>
                                     <ButtonValues />
+                                </RequireAuth>
+                            }
+                        />
+
+                        <Route
+                            path="/deposit"
+                            element={
+                                <RequireAuth>
+                                    <Deposit />
+                                </RequireAuth>
+                            }
+                        />
+                        <Route
+                            path="/withdraw"
+                            element={
+                                <RequireAuth>
+                                    <Withdraw />
                                 </RequireAuth>
                             }
                         />

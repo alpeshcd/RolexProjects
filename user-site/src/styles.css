@@ -1,7 +1,10 @@
-@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@700&family=Roboto+Condensed:wght@400;700;900&family=Russo+One&family=Anton&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@700&family=Roboto+Condensed:wght@300;400;700&family=Russo+One&family=Anton&display=swap');
 
-/* Colours and sizes measured on mastan99.com. One breakpoint: up to 768px is
-   the mobile layout, above it the desktop one (same as lib/useIsMobile). */
+/* Colours and sizes measured on mastan99.com. Phones get the mobile layout:
+   under 768px wide, or a touch screen under 500px high (a phone held sideways).
+   Everything else, tablets included, gets the desktop one, drawn 1100px wide
+   from 768px to 1100px as mastan99.com does (same queries as lib/useIsMobile).
+   Roboto Condensed comes in 300, 400 and 700 only, as there: 900 draws as 700. */
 :root {
     --brown: #8a4e00;
     --teal: #116257;
@@ -78,11 +81,10 @@ button:disabled { cursor: default; }
 .account-card button { height: 38px; margin: 8px 6px 0 0; padding: 0 12px; border-radius: 4px; background: #007bff; color: #fff; font-size: 16px; }
 .account-card button:hover { background: #0069d9; }
 .account-card button:disabled { opacity: 0.65; }
-.account-card .plain, .account-card .plain:hover { background: #6c757d; }
 .report-filter { display: flex; flex-wrap: wrap; gap: 8px 10px; padding: 20px 5px 8px; font-size: 16px; }
 .report-filter.low { padding-top: 28px; }
 .account-card .report-filter > input, .report-filter select { width: 167px; }
-.account-card .report-filter > input { padding-right: 32px; font-size: 14px; }
+.account-card .report-filter > input { padding: 0 30px 0 10px; border-color: #ccc; color: #555; font-size: 14px; }
 .report-filter select { appearance: none; padding-right: 26px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 5'%3E%3Cpath fill='%23343a40' d='M2 0L0 2h4zm0 5L0 3h4z'/%3E%3C/svg%3E") no-repeat right 12px center / 8px 10px; }
 .account-card .report-filter button { margin: 0; padding: 0 17px; }
 .report-states { display: flex; gap: 16px; padding: 18px 5px 14px; font-size: 16px; line-height: 20px; }
@@ -100,6 +102,9 @@ button:disabled { cursor: default; }
 .report td a { color: #007bff; }
 .report-remark { min-width: 220px; }
 .report-side { text-transform: capitalize; }
+/* Unsettled bets: mastan99.com puts No and Amount on the right and Match Date on the left */
+.report-states ~ .report-scroll :is(th, td):is(:first-child, :nth-child(8)):not(.report-empty) { text-align: right; }
+.report-states ~ .report-scroll :is(th, td):last-child:not(.report-empty) { text-align: left; }
 .report-pages { display: flex; justify-content: center; margin-top: 8px; font-size: 16px; }
 .account-card .report-pages button { margin: 0 0 0 -1px; border: 1px solid #dee2e6; border-radius: 0; background: #fff; color: #007bff; }
 .account-card .report-pages button:first-child { border-radius: 4px 0 0 4px; }
@@ -149,10 +154,11 @@ button:disabled { cursor: default; }
 
 /* ---------------- SHELL ---------------- */
 .shell { display: flex; align-items: stretch; min-height: 70vh; }
-.sidebar { flex: 0 0 15%; min-width: 180px; background: var(--grey); padding-top: 1px; }
+.sidebar { flex: 0 0 15%; background: var(--grey); padding-top: 1px; }
 .sidebar-title { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 29.600px; padding: 0 6px; background: var(--brown); color: #fff; font-size: 18px; font-weight: 400; line-height: 21px; }
 .sidebar-title[aria-expanded='false'] .icon { transform: rotate(-90deg); }
-.sidebar-link { display: flex; align-items: center; height: 25.600px; padding: 0 16px; background: #bbb; border-bottom: 1px solid #9e9e9e; }
+/* A long name wraps onto a second line and the row grows, as on mastan99.com */
+.sidebar-link { display: block; padding: 4.800px 16px; line-height: 15px; background: #bbb; border-bottom: 1px solid #9e9e9e; }
 .sidebar-link + .sidebar-title { margin-top: 0.900px; }
 .tree { padding: 6px 4px 10px 10px; color: #343a40; font-size: 16px; }
 .tree-toggle { display: flex; align-items: flex-start; gap: 4px; width: 100%; min-height: 20px; padding: 1px 0; line-height: 16px; text-align: left; }
@@ -170,10 +176,12 @@ button:disabled { cursor: default; }
 .sub-tabs a.active { background: var(--teal); color: #fff; }
 
 .filters { display: flex; align-items: center; justify-content: flex-end; gap: 2px; height: 33.500px; }
-.pill { height: 26px; padding: 0 9.650px; border: 1px solid var(--brown); border-radius: 25px; color: var(--brown); font-size: 12px; transition: background-color 0.2s, border-color 0.2s, color 0.2s; }
-.pill span { display: inline-block; transition: transform 0.3s ease-in-out; }
+.pill { height: 26px; padding: 0 10px; border: 1px solid var(--brown); border-radius: 25px; color: var(--brown); font-size: 12px; transition: background-color 0.2s, border-color 0.2s, color 0.2s; }
+.pills { display: contents; }
+.pill span { display: inline-block; padding-right: 2px; transition: transform 0.3s ease-in-out; }
 .pill.on { border-color: #00ad6f; background: #00ad6f; color: #fff; }
 .filters label { display: flex; align-items: center; gap: 3px; margin-left: 2px; font-size: 12px; }
+.filters label b { font-weight: 600; }
 .filters select { width: 103.500px; height: 23px; padding: 0 2px; border: 1px solid var(--teal); border-radius: 2px; background: var(--brown); color: #fff; font-size: 13px; font-weight: 400; text-transform: uppercase; }
 .filters select:focus-visible { outline: 1px solid var(--teal); outline-offset: 0; }
 .competition-bar { display: flex; justify-content: space-between; padding: 6px 10px; background: var(--teal); color: #fff; }
@@ -190,6 +198,8 @@ button:disabled { cursor: default; }
 .ev-cols b { flex: 1; text-align: center; }
 .ev-row { display: flex; height: 26px; border-top: 1px solid #dee2e6; }
 .ev-game { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; padding-left: 15px; }
+/* The name and its sport icon: one box on desktop, loose in the phone's row */
+.ev-title { display: contents; }
 .ev-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #343a40; }
 .ev-name b { font-weight: 400; }
 .ev-name:hover { color: #000; text-decoration: underline; }
@@ -197,7 +207,7 @@ button:disabled { cursor: default; }
 .ev-icons { display: flex; align-items: center; padding-right: 14px; color: #000; }
 .ev-icons > span { display: grid; place-items: center; width: 25px; }
 .live-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--green-live); }
-.ev-click { flex-shrink: 0; align-self: center; margin-right: 6px; padding: 1px 5px; border: 1px solid #ddd; border-radius: 2px; font-size: 10px; font-weight: 900; animation: click-here 2s ease-out infinite; }
+.ev-click { flex-shrink: 0; align-self: center; margin-right: 6px; padding: 1px 5px; border: 1px solid #ddd; border-radius: 2px; font-size: 10px; font-weight: 900; text-transform: capitalize; animation: click-here 2s ease-out infinite; }
 @keyframes click-here { 0%, 100% { color: #f00; } 50% { color: #008000; } }
 .ev-f, .ev-bm { font: 700 11.7px/12px Montserrat, 'Arial Black', Arial, sans-serif; }
 .ev-f { font-size: 14px; }
@@ -224,8 +234,13 @@ button:disabled { cursor: default; }
 /* ---------------- CASINO ---------------- */
 .home-casino { margin-top: 5px; }
 .casino-heading { height: 29.200px; margin-top: 2px; padding: 0 10px; line-height: 29.200px; background: var(--teal); color: #a4e5ff; font-size: 16px; font-weight: 600; text-transform: uppercase; }
-.casino-heading { animation: heading 2s linear infinite; }
-@keyframes heading { 0%, 100% { color: #a4e5ff; } 35% { color: #fff; } 70% { color: #d0ffd0; } }
+/* The name swells and changes colour, as on mastan99.com */
+.casino-heading span { display: inline-block; vertical-align: top; animation: heading 2s ease infinite; }
+@keyframes heading {
+    0% { transform: scale(1); color: #a4e5ff; }
+    50% { transform: scale(1.1); color: #fff; }
+    100% { transform: scale(1); color: #d0ffd0; }
+}
 .casino-heading + div { margin-top: 2px; }
 .game-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px 4px; padding: 0 2px; }
 .top-games, .launch-grid, .provider-grid { display: grid; gap: 1.950px; padding: 0 0.950px; }
@@ -264,6 +279,100 @@ button:disabled { cursor: default; }
 .game-message { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; text-align: center; }
 .more-games { display: block; margin: 8px auto; padding: 8px 24px; background: var(--teal); color: #fff; font-weight: 700; }
 
+/* Deposit and withdrawal: the header buttons, the sidebar rows, and the
+   pages, which open over the whole screen as on mastan99.com */
+.bank-btns { align-self: flex-start; display: flex; margin: 22px -10px 0 0; }
+.bank-btn { display: flex; align-items: center; justify-content: center; height: 34px; margin: 0 5px; padding: 5px; border: 1px solid #fff; border-radius: 4px; color: #fff; font-size: 13px; font-weight: 900; line-height: 15px; text-transform: uppercase; white-space: nowrap; }
+.bank-btn .icon { width: 22px; height: 22px; margin-right: 3px; }
+.bank-deposit { --icon-cut: #0a8510; background: linear-gradient(#007b15, #138e00); }
+.bank-withdraw { --icon-cut: #a80000; background: linear-gradient(#7b0000, #d10000); }
+.sidebar-bank { display: block; height: 31px; margin-top: 1px; padding: 4px 6px; color: #fff; font-size: 16px; font-weight: 500; line-height: 19.200px; }
+.sidebar-bank .icon { display: inline-block; vertical-align: middle; }
+.sidebar-bank:first-child { margin-top: 0; }
+.sidebar-deposit { --icon-cut: #008000; background: #008000; }
+.sidebar-withdraw { --icon-cut: #f00; background: #f00; }
+.sidebar-bank + .sidebar-title:not(.sidebar-bank) { margin-top: 1px; }
+
+.bank-screen { position: fixed; inset: 0; z-index: 200; overflow-y: auto; background: #f3f2f6; color: #212529; font: 400 16px/24px -apple-system, system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
+.bank-head { display: flex; align-items: center; justify-content: space-between; height: 42.570px; padding: 5px; background: var(--teal); color: #fff; font-family: 'Roboto Condensed', sans-serif; font-size: 16px; line-height: 15px; }
+.bank-home { display: flex; align-items: flex-start; height: 32.570px; padding: 1px 6px; }
+.bank-home .icon { width: 18px; height: 16px; margin-top: 5.520px; }
+.bank-home .brand-logo { width: 100px; height: 30.570px; }
+.bank-user { display: flex; align-items: center; font-size: 13px; line-height: 15px; }
+.bank-user .icon { position: relative; top: -0.500px; width: 13px; height: 13px; margin-right: 3.250px; }
+.bank-body { display: flex; flex-wrap: wrap; align-items: flex-start; }
+.bank-top { flex: 0 0 100%; margin-bottom: 20px; padding: 16px 15px 20px; border-bottom: 1px dashed var(--teal); text-align: center; }
+.bank-add { height: 36.500px; padding: 6px 12px; border: 1px solid #008f00; border-radius: 25px; background: #008f00; color: #fff; font-size: 15px; font-weight: 600; line-height: 22.500px; text-transform: uppercase; }
+.bank-main { display: flex; flex-direction: column; flex: 0 0 66.6667%; max-width: 66.6667%; padding: 0 15px; }
+.bank-side { flex: 0 0 33.3333%; max-width: 33.3333%; padding: 0 15px; }
+.bank-card { margin: 0 0 20px; padding: 8px; border: 1px solid #eee; border-radius: 5px; background: #fff; }
+.bank-amount { margin: 10px 0 21px; }
+.bank-amount > *, .bank-accounts > * { padding: 5px; }
+.bank-amount label { display: block; margin: 0; font-size: 13px; font-weight: 500; line-height: 19.500px; }
+.bank-input-group { display: flex; border: 1px solid #ddd; border-radius: 5px; }
+.bank-input-group input { flex: 1; min-width: 0; height: 50px; padding: 6px 12px; border: 0; border-radius: 5px 0 0 5px; background: #fff; color: #000; font: inherit; font-size: 13px; font-weight: 300; line-height: 19.500px; }
+.bank-input-group input::placeholder { color: #000; opacity: 1; }
+.bank-input-group button, .bank-utr button { display: flex; align-items: center; margin-left: -1px; padding: 6px 12px; border: 1px solid var(--teal); border-radius: 0 4px 4px 0; background: var(--teal); color: #fff; font-size: 12px; font-weight: 700; line-height: 18px; letter-spacing: 1px; text-transform: uppercase; }
+.bank-rules { position: relative; display: flex; box-shadow: 0 0 5px #ddd; }
+.bank-rules > div { padding: 20px; color: #f00; font-size: 10px; line-height: 15px; }
+.bank-rules p { margin: 0 0 16px; }
+.bank-help { display: block; width: 100%; font: inherit; }
+.bank-help > span { display: block; padding: 10px; border-radius: 15px; background: var(--brown); color: #fff; font-size: 16px; line-height: 24px; text-align: center; }
+.bank-help b { display: block; font-size: 10px; font-weight: 900; line-height: 15px; text-transform: uppercase; }
+.bank-help svg { display: block; width: 10.500px; height: 12px; margin: 7.500px 0 4.500px calc(50% - 1.060px); }
+.bank-history-box { height: 611px; padding: 10px; border-radius: 16px; background: #fff; }
+.bank-table { display: block; height: 585px; overflow: auto; border-collapse: collapse; }
+.bank-table th { padding: 7px; background: var(--teal); color: #fff; font-size: 12px; font-weight: 700; line-height: 18px; text-align: left; text-transform: uppercase; white-space: nowrap; }
+.bank-table td { padding: 7px; border: 1px solid #f5f5f5; background: #fff; font-size: 13px; line-height: 19.500px; white-space: nowrap; }
+.bank-table .bank-empty { text-align: center; }
+.bank-badge { display: inline-block; width: 70px; padding: 5px 0; border: 1px solid; border-radius: 4px; font-size: 9.750px; font-weight: 700; line-height: 9.750px; text-align: center; text-transform: uppercase; }
+.bank-approved { color: #28a745; }
+.bank-pending { color: #d39e00; }
+.bank-rejected { color: #dc3545; }
+.bank-canceled { color: #6c757d; }
+/* The accounts to pay into, and the saved accounts to withdraw to: our own design */
+.bank-accounts { margin-top: -10px; }
+.bank-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.bank-pick button { display: flex; flex-direction: column; align-items: flex-start; padding: 6px 12px; border: 1px solid #ddd; border-radius: 5px; background: #fff; font-size: 13px; font-weight: 700; line-height: 18px; }
+.bank-pick small { font-size: 11px; font-weight: 400; }
+.bank-pick [aria-checked='true'] { border-color: var(--teal); background: var(--teal); color: #fff; }
+.bank-pay { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
+.bank-pay img { border: 1px solid #eee; object-fit: contain; }
+.bank-pay dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 13px; line-height: 19.500px; }
+.bank-pay dt { color: #6c757d; }
+.bank-pay dd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-weight: 600; word-break: break-all; }
+.bank-copy { padding: 0 8px; border: 1px solid var(--teal); border-radius: 4px; color: var(--teal); font-size: 11px; font-weight: 700; line-height: 18px; text-transform: uppercase; }
+.bank-utr { display: grid; gap: 10px; font-size: 13px; line-height: 19.500px; }
+.bank-utr p { margin: 0; }
+.bank-utr span { display: block; margin-bottom: 4px; font-weight: 500; }
+.bank-utr input:not([type=file]) { width: 100%; height: 40px; padding: 6px 12px; border: 1px solid #ddd; border-radius: 5px; font: inherit; }
+.bank-utr input[type=file] { max-width: 100%; font-size: 13px; }
+.bank-utr button { justify-self: start; height: 40px; margin: 0; padding: 0 24px; border-radius: 4px; }
+.bank-amount > .bank-saved { display: grid; gap: 8px; margin-bottom: 4px; }
+.bank-saved-row { display: flex; gap: 6px; }
+.bank-saved-row [role=radio] { flex: 1; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 8px 12px; border: 1px solid #ddd; border-radius: 5px; background: #fff; text-align: left; font-size: 13px; line-height: 19.500px; }
+.bank-saved-row small { overflow: hidden; max-width: 100%; color: #6c757d; font-size: 11px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.bank-saved-row [aria-checked='true'] { border-color: var(--teal); background: #eaf3f1; box-shadow: inset 3px 0 0 var(--teal); }
+.bank-delete { width: 34px; border: 1px solid #ddd; border-radius: 5px; color: #dc3545; font-size: 20px; line-height: 1; }
+.bank-modal { position: fixed; inset: 0; z-index: 210; overflow-y: auto; background: rgba(0, 0, 0, 0.5); }
+.bank-modal form { width: 500px; max-width: calc(100% - 16px); margin: 28px auto; border-radius: 4.800px; background: #f3f2f6; }
+.bank-modal h5 { position: relative; margin: 0; padding: 16px; border-radius: 4.800px 4.800px 0 0; background: var(--brown); color: #fff; font-size: 16px; font-weight: 500; line-height: 24px; text-align: center; }
+.bank-modal-x { position: absolute; top: 0; right: 0; padding: 16px; color: #fff; font-size: 20px; font-weight: 100; line-height: 20px; }
+.bank-modal-body { padding: 16px; }
+.bank-modal label { display: block; margin-bottom: 16px; }
+.bank-modal label span { display: block; margin-bottom: 8px; font-size: 13px; line-height: 19.500px; text-transform: uppercase; }
+.bank-modal input { display: block; width: 100%; height: 32.500px; padding: 6px 12px; border: 0; border-bottom: 1px solid #ced4da; background: transparent; color: #495057; font: inherit; font-size: 13px; line-height: 19.500px; }
+.bank-modal-foot { display: flex; justify-content: center; gap: 8px; padding: 16px; background: var(--brown); }
+.bank-modal-foot button { padding: 6px 12px; border: 1px solid #fff; border-radius: 4px; background: #fff; color: var(--brown); font-size: 16px; line-height: 24px; }
+.bank-modal-foot .bank-modal-close { border-color: #6c757d; background: #6c757d; color: #fff; }
+.bank-screen button:disabled { opacity: 0.65; cursor: default; }
+/* From 992px, as on mastan99.com: the rules card sits 5px higher and the
+   WhatsApp mark is bigger (not on a phone held sideways) */
+@media (min-width: 992px) and (min-height: 500.02px), (min-width: 992px) and (pointer: fine), (min-width: 992px) and (pointer: none) {
+    .bank-rules { top: -5px; }
+    .bank-help svg { width: 14.770px; height: 16.880px; margin: 5.060px 0 2.060px calc(50% - 3.195px); }
+}
+
 /* The amount taken into a game, asked before it opens */
 .buy-in { width: 340px; max-width: 100%; display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 4px; background: #fff; color: #000; text-align: left; }
 .buy-in h2 { font-size: 18px; }
@@ -290,6 +399,95 @@ button:disabled { cursor: default; }
 .side-card { margin-bottom: 10px; border: 1px solid rgba(0, 0, 0, 0.125); border-radius: 4px; overflow: hidden; }
 .side-card h2 { height: 30px; padding-left: 20px; line-height: 30px; background: var(--teal); color: #fff; font-size: 16px; font-weight: 400; }
 .side-card .slip { border-width: 0; border-radius: 0; }
+/* The stadium scoreboard over a live cricket match */
+.sc-board { padding-bottom: 8px; background-position: center; background-size: cover; color: #fff; line-height: 15px; }
+.sc-head { display: grid; grid-template-columns: 30% 40% 30%; grid-template-rows: 21px 20px; padding: 0 5px; font-weight: 600; }
+.sc-team { display: flex; align-items: center; grid-row: 1; font-size: 20px; font-weight: 500; white-space: nowrap; }
+.sc-team.right { justify-content: flex-end; grid-column: 3; }
+.sc-mid { grid-column: 2; grid-row: 1 / 3; margin-top: 15px; text-align: center; }
+.sc-call { font-size: 10px; font-weight: 500; line-height: 12px; text-transform: uppercase; }
+.sc-target { font-size: 10px; font-weight: 400; line-height: 12px; }
+.sc-score { display: flex; align-items: center; gap: 10px; grid-row: 2; grid-column: 1; height: 9px; margin-top: 5px; font-weight: 500; }
+.sc-score.right { justify-content: flex-end; grid-column: 3; }
+.sc-pill { display: flex; gap: 5px; height: 15px; padding: 0 5px; background: rgba(255, 255, 255, 0.1); }
+.sc-pill b { font-size: 16px; font-weight: 500; }
+.sc-board small { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; }
+.sc-info { display: flex; justify-content: space-between; margin-top: 4px; padding: 0 5px; font-size: 12px; font-style: italic; }
+.sc-info > div { flex: 1 1 0; min-height: 15px; margin: 1.5px 0; text-align: center; }
+.sc-overs { display: flex; justify-content: space-between; height: 21px; padding: 4px 5px 0; font-size: 12px; }
+.sc-over, .sc-balls { display: flex; gap: 5px; }
+.sc-over-name { height: 17px; padding: 0 5px; border: 1px solid #fff; border-radius: 2px; }
+.sc-balls span { min-width: 15.93px; height: 17px; padding: 0 4px; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 10px; background: rgba(99, 50, 36, 0.9); text-align: center; }
+.sc-table { padding: 4px 0 2px; }
+.sc-table table { width: 60%; margin: 0 20%; border-spacing: 0; font-weight: 600; }
+.sc-table thead { background: rgba(255, 255, 255, 0.1); }
+.sc-table th { width: 10.205%; padding: 1px; font-size: 12px; font-weight: 700; line-height: 14px; text-align: center; }
+.sc-table th:first-child { width: auto; text-align: left; }
+.sc-table td { height: 18px; padding: 4px 0 0; font-size: 12px; line-height: 14px; text-align: center; vertical-align: top; }
+.sc-table td:first-child { display: flex; text-align: left; }
+.sc-table td .icon { flex-shrink: 0; }
+.scm-frame { margin-bottom: 3px; padding: 5px; background: #f2f2f2; }
+.scm-board { height: 190px; background-position: center; background-size: cover; color: #fff; font-weight: 600; }
+.scm-head { display: grid; grid-template-columns: 25% 50% 23%; grid-template-rows: 18px 12px; height: 53px; padding: 0 5px; line-height: 18px; }
+.scm-name { display: flex; align-items: center; font-size: 18px; font-weight: 500; line-height: 27px; white-space: nowrap; }
+.scm-name.right { justify-content: flex-end; grid-column: 3; }
+.scm-mid { display: grid; grid-column: 2; grid-row: 1 / 3; grid-template-rows: 17px 9px 12px; gap: 2px; margin-top: 10px; font-size: 8px; line-height: 12px; text-align: center; }
+.scm-call { display: flex; align-items: center; justify-content: center; border: 1px solid #724639; border-radius: 2px; background: rgba(99, 50, 36, 0.9); text-transform: uppercase; }
+.scm-score { display: flex; align-items: center; grid-row: 2; grid-column: 1; font-size: 12px; }
+.scm-score.right { justify-content: flex-end; grid-column: 3; }
+.scm-pill { white-space: nowrap; }
+.scm-pill b { font-size: 14px; font-weight: 600; line-height: 21px; }
+.scm-pill small { font-size: 12px; }
+.scm-note { height: 12px; background: rgba(255, 255, 255, 0.2); }
+.scm-info { display: flex; height: 15px; padding: 0 5px; font-size: 10px; font-weight: 400; line-height: 15px; }
+.scm-info > div { flex: 1 1 0; text-align: center; }
+.scm-overs { position: relative; height: 24px; padding: 2px 0; background: rgba(255, 255, 255, 0.1); font-size: 10px; font-weight: 400; line-height: 15px; }
+.scm-arrow { display: flex; position: absolute; top: 2.36px; left: 0; padding: 0; color: #fff; }
+.scm-arrow.right { left: auto; right: 0; }
+.scm-overs-inner { display: flex; justify-content: space-between; margin: 0 20px; padding: 0 2px; overflow-x: auto; scrollbar-width: none; }
+.scm-overs-inner::-webkit-scrollbar { display: none; }
+.scm-over { display: flex; flex-shrink: 0; gap: 5px; }
+.scm-over:first-child { margin-right: 20px; }
+.scm-over-name { height: 20px; padding: 2px 5px; white-space: nowrap; border: 0.5px solid #fff; border-radius: 2px; }
+.scm-over span { display: flex; align-items: center; justify-content: center; height: 20px; padding: 0 6px; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 10px; background: rgba(99, 50, 36, 0.9); }
+.scm-table { width: calc(100% - 10px); margin: 1px 5px 2px; border-spacing: 0; }
+.scm-table + .scm-table { margin-top: 6px; }
+.scm-table th { width: 13.65%; height: 12.5px; padding: 1px; font-size: 11px; font-weight: 700; line-height: 10px; text-align: center; }
+.scm-table th:first-child { width: 34.13%; text-align: left; }
+.scm-table th:last-child { width: 40px; }
+.scm-table td { padding: 5px 0 0; font-size: 10px; line-height: 10px; text-align: center; }
+.scm-table td:first-child { display: flex; height: 17px; text-align: left; }
+.scm-table tbody tr:first-child:not(:last-child) { height: 17.5px; }
+.scm-table td .icon { flex-shrink: 0; }
+.tn-card { padding: 5px 8px 4px; background: #303030; }
+.tn-row { height: 24px; color: #000; font-size: 18px; line-height: 15px; }
+.tn-name { color: #fff; line-height: 22px; }
+.tn-set { float: right; width: 31px; height: 24px; background: #1e1e1e; color: #fff; line-height: 24px; text-align: center; }
+.tn-set.current, .tn-status { color: #0c0; }
+.tn-status { font-size: 12px; }
+.tn-count { color: #9d9d9d; font-size: 9px; }
+.tn-point { color: #fff; font-size: 8px; }
+.side-cockfight { display: block; height: 28px; padding: 5.89px 15px 5px; border-radius: 1px; background: #000; color: #fff; font-size: 16px; line-height: 15px; text-align: right; text-transform: uppercase; text-decoration: underline; --icon-cut: #000; }
+.side-cockfight .icon { display: inline-block; position: relative; top: -2.27px; margin-right: 3.63px; vertical-align: middle; color: #ff0; }
+.side-live { border: 0; }
+.side-card.side-live h2 { height: 28.2px; padding-top: 4px; line-height: 19.2px; }
+.side-live h2 button { float: right; margin-right: 20px; padding: 0; background: none; border: 0; color: #fff; font: inherit; line-height: inherit; cursor: pointer; }
+.side-live h2 .icon { display: inline-block; position: relative; top: 1px; vertical-align: top; }
+.side-live-tv { padding: 10px; color: #333; font-size: 14px; text-align: center; }
+.side-one-click { cursor: pointer; }
+.side-one-click input { width: 13px; height: 13px; margin: 0; vertical-align: baseline; cursor: pointer; }
+.one-click-stakes { padding: 5px; }
+.one-click-stakes button.active { background: var(--teal); border-color: var(--teal); color: #fff; }
+.my-bets { width: 100%; border-collapse: collapse; color: #212529; }
+.my-bets thead tr { background: #ccc; }
+.my-bets th { padding: 6px 0; border-top: 1px solid #dee2e6; border-bottom: 2px solid #dee2e6; color: #303030; font-size: 12px; font-weight: 700; line-height: 15px; text-align: center; vertical-align: bottom; white-space: nowrap; }
+.my-bets th:first-child { width: 60%; padding: 6px 15px; border-bottom: 0; text-align: left; }
+.my-bets th:nth-child(2), .my-bets td:nth-child(2) { text-align: right; }
+.my-bets td { padding: 4px 0; border-top: 1px solid #dee2e6; font-size: 14px; line-height: 15px; text-align: center; }
+.my-bets td:first-child { padding: 4px 15px; text-align: left; }
+.my-bets td[colspan] { padding: 0 15px; text-align: center; }
+.my-bets tr.back { background: #72bbef; }
+.my-bets tr.lay { background: #faa9ba; }
 
 .market { margin-top: 4px; }
 .mk-title { --info-mark: #31756b; display: flex; align-items: center; justify-content: space-between; height: 27px; padding: 0 8px; background: var(--teal-light); color: #fff; }
@@ -328,8 +526,12 @@ button:disabled { cursor: default; }
 
 .fancy { margin-top: 5px; }
 .fancy-title, .fancy-tabs { display: flex; gap: 5px; height: 35px; padding: 5px; background: var(--brown); overflow-x: auto; scrollbar-width: none; }
-.fancy-title span, .fancy-tabs button { flex-shrink: 0; height: 25px; padding: 0 40px; border-radius: 5px; background: var(--grey); color: #000; font-size: 16px; font-weight: 700; line-height: 25px; white-space: nowrap; }
-.fancy-title span, .fancy-tabs .active { background: linear-gradient(#ffcc2e, #ffbd14); }
+.fancy-title button, .fancy-tabs button { flex-shrink: 0; height: 25px; padding: 0 40px; border-radius: 5px; background: var(--grey); color: #000; font-size: 16px; font-weight: 700; line-height: 25px; text-transform: uppercase; white-space: nowrap; }
+.fancy-title .active, .fancy-tabs .active { background: linear-gradient(#ffcc2e, #ffbd14); }
+.fancy-title span { position: relative; }
+/* The NEW badge sits just after the word, outside the button's layout */
+.fancy-title em { position: absolute; top: -1px; left: calc(100% + 5px); padding: 3px 4px; border-radius: 2px; background: var(--teal); color: #fff; font-size: 11px; font-style: normal; line-height: 11px; animation: blink-soft 1.5s ease-in-out infinite; }
+@keyframes blink-soft { 50% { opacity: 0.4; } }
 .fancy-groups { display: flex; align-items: flex-start; gap: 10px; }
 .fancy-groups > div { flex: 1; min-width: 0; }
 .fancy-group { margin-top: 4px; }
@@ -338,10 +540,12 @@ button:disabled { cursor: default; }
 .fancy-name { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 5px 0 6px; font-size: 12px; }
 .fancy-name small { display: block; color: #555; font-size: 11px; }
 .fancy-name button { padding: 6px 0 6px 6px; color: var(--teal); --info-mark: #fff; }
-.fancy-odds { position: relative; flex: 0 0 46%; display: grid; grid-template-columns: 28% 28% 44%; padding: 5px 0; }
+/* Of the row: 54% name, 13% for each price, 20% for the limits */
+.fancy-odds { position: relative; flex: 0 0 46%; display: grid; grid-template-columns: 28.261% 28.261% 43.478%; padding: 5px 0; }
 .fancy-odds > b { align-self: center; text-align: center; font-size: 16px; }
-.fancy-limits { align-self: center; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 4px; padding: 0 5px; font-size: 9px; }
-.fancy-limits i { font-style: normal; }
+/* Min and Max side by side, each wrapping on its own when short of room */
+.fancy-limits { display: flex; align-items: center; padding: 0 5px 0 0; border: 1px solid #fff; border-width: 0 1px; font-size: 9px; line-height: 15px; text-align: right; }
+.fancy-limits i { flex: 0 1 auto; width: 100%; font-style: normal; }
 .fancy-head { min-height: 26px; background: #fff; }
 .fancy-head .fancy-odds { padding: 0; }
 
@@ -716,9 +920,10 @@ html:has(.auth-overlay:not(.closing)), body:has(.auth-overlay:not(.closing)) { o
 .signup-mobile input { flex: 1; min-width: 0; padding: 0 6px; border: 0; outline: 0; background: none; }
 .signup-note { margin: calc(6.6px - var(--gap)) 0 calc(var(--gap) + 3.4px); color: #f00; font-size: 10px; font-weight: 700; line-height: 14px; }
 .signup-hint { margin-top: 1.6px; font-size: 10px; font-weight: 700; line-height: 16px; }
-.signup-btn { flex-shrink: 0; height: 55.3px; margin-top: calc(var(--gap) - 1.6px); border-radius: 4px; background: var(--teal); font-size: 14px; }
+.signup-note, .signup-hint { position: relative; top: 0.900px; }
+.signup-btn { flex-shrink: 0; height: 56px; margin-top: calc(var(--gap) - 1.6px); border-radius: 4px; background: var(--teal); font-size: 14px; }
 .signup-btn:focus-visible { outline: 0; box-shadow: 0 0 0 0.2rem rgba(38, 143, 255, 0.5); }
-.signup-login { margin-top: calc(0.85 * var(--gap)); font-size: 14px; line-height: 16.8px; text-align: center; }
+.signup-login { margin-top: calc(0.85 * var(--gap) + 0.500px); font-size: 14px; line-height: 16.8px; text-align: center; }
 .signup-login button { margin-left: 7.8px; text-decoration: underline; }
 
 /* ---------------- RULES ---------------- */
@@ -784,14 +989,16 @@ html:has(.auth-overlay:not(.closing)), body:has(.auth-overlay:not(.closing)) { o
     to { opacity: 1; transform: translateY(0); }
 }
 
-@media (min-width: 769px) { .m-only { display: none !important; } }
+@media (min-width: 768px) and (min-height: 500.02px), (min-width: 768px) and (pointer: fine), (min-width: 768px) and (pointer: none) { .m-only { display: none !important; } }
 
 /* =============================================================
    MOBILE
 ============================================================= */
-@media (max-width: 768px) {
+@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
     .d-only { display: none !important; }
     .scroll-x { scrollbar-width: none; }
+    /* mastan99.com leaves a white strip under the footer */
+    body { padding-bottom: 22px; }
 
     .topbar { flex-wrap: wrap; align-content: flex-start; align-items: flex-start; height: 96.700px; padding: 15.900px 15px 0 14px; gap: 0; }
     .topbar-home { margin: 6.900px 3.700px 0 0.300px; }
@@ -800,10 +1007,18 @@ html:has(.auth-overlay:not(.closing)), body:has(.auth-overlay:not(.closing)) { o
     .topbar-auth { gap: 4px; }
     .btn-signup, .btn-login { height: 40px; padding: 0 15px; border: 1px solid #fff; border-radius: 2px; font-size: 13px; font-weight: 400; color: #000; }
     .btn-signup { border-color: var(--teal); background: var(--teal); color: #fff; }
-    .topbar-account { gap: 8px; height: 40px; }
-    .balance-box { font-size: 12px; line-height: 14px; }
-    .news { right: 10px; bottom: 7px; width: calc(80% - 16px); }
-    .dd-toggle span { max-width: 72px; }
+    /* Signed in, as on mastan99.com: the balance over the exposure and the name, the menu flush with the screen's edge */
+    .topbar-account { display: grid; grid-template-columns: auto auto; justify-content: end; justify-items: end; gap: 0 4px; margin: -6.030px 0 0 auto; font-size: 14px; line-height: 21px; }
+    .balance-box { display: contents; font-size: 14px; line-height: 21px; }
+    .balance-box > span { grid-column: 1 / -1; }
+    .balance-box .icon { display: inline-block; margin-right: 4px; vertical-align: middle; }
+    .news { right: 10px; bottom: 9.460px; width: calc(80% - 16px); }
+    .dd-toggle { gap: 0; padding: 0; font-size: 14px; line-height: 21px; }
+    .dd-toggle span { max-width: 110px; text-decoration: underline; }
+    .dd-toggle::after { content: ''; margin-left: 3.570px; border: 4px solid transparent; border-top-color: currentColor; border-bottom: 0; }
+    .dd-menu { right: -15px; top: 100%; width: 160px; padding: 8px 0; border-radius: 0; background: #f1f5f8; box-shadow: none; }
+    .dd-item { padding: 6px 12px; color: #212529; font-size: 16px; line-height: 24px; }
+    .dd-logout { margin-top: 8px; color: #b71e2d; }
 
     .search { position: absolute; left: 10px; top: 61.700px; }
     .search.open { right: 10px; }
@@ -841,8 +1056,54 @@ html:has(.auth-overlay:not(.closing)), body:has(.auth-overlay:not(.closing)) { o
     .content { padding: 0; }
     .shell { min-height: 0; }
 
+    /* Account pages on a phone, as on mastan99.com: a card as wide as the screen,
+       12px text, brown buttons as wide as the card and a teal table head */
+    .account-card { margin: 0; border: 0; border-radius: 0; font-size: 12px; line-height: 18px; }
+    .account-card h1 { height: auto; padding: 6px; border-bottom: 1px solid rgba(0, 0, 0, 0.125); border-radius: 0; font-size: 18px; line-height: 21.600px; }
+    /* A column, so a field's margin and the button's add up rather than overlap */
+    .account-card > form:not(.report-filter) { display: flex; flex-direction: column; padding: 10px 5px; font-size: 12px; }
+    .account-card > form > label:first-child { margin-top: 8px; }
+    .account-card label { max-width: none; margin-bottom: 16px; }
+    .account-card label span { margin-bottom: 8px; line-height: 18px; }
+    .account-card label input:not([type=radio]) { border: 0; border-bottom: 1px solid var(--teal); border-radius: 0; }
+    .account-card button { display: block; width: 100%; height: 31px; margin: 8px 0 0; padding: 4px 8px; border: 1px solid var(--brown); border-radius: 0; background: var(--brown); font-size: 14px; line-height: 21px; }
+    .account-card button:hover { background: var(--brown); }
+    .button-values { grid-template-columns: 1fr 1fr; gap: 4px 10px; margin: 0; }
+    .button-values b { font-size: 14px; line-height: 21px; }
+    .account-card .button-values input { height: 34px; border: 0; border-radius: 0; box-shadow: 0 0 2px #495057; }
+
+    .report { padding-bottom: 10px; }
+    .report-filter { gap: 8px 10px; padding: 10px 5px 0; }
+    .report-filter.low { row-gap: 0; padding-top: 18px; }
+    .account-card .report-filter > input, .report-filter select { width: calc(50% - 5px); }
+    .report-filter select:only-of-type { width: 100%; }
+    .account-card .report-filter button { margin: 0; padding: 4px 8px; }
+    .account-card .report-filter.low button { margin-top: 8px; }
+    .report-scroll { margin: 8px 5px 0; }
+    .report table { font-size: 12px; line-height: 18px; }
+    .report thead tr { background: var(--teal); }
+    .report th { padding: 5px 7px; border: 1px solid #aaa; border-bottom: 0; color: #fff; font-size: 14px; line-height: 21px; }
+    .report td { padding: 5px 7px; border-color: #aaa; }
+    .report .striped tbody tr:nth-child(odd):not(.row-back):not(.row-lay) { background: none; }
+    .report .pos { color: #169733; }
+    .report-pages { margin-top: 8px; font-size: 12px; }
+    .account-card .report-pages button { display: inline-block; width: auto; height: 33px; margin: 0 0 0 -1px; padding: 8px 12px; border-color: #dee2e6; border-radius: 0 !important; background: #fff; color: #007bff; font-size: 12px; line-height: 15px; }
+    .account-card .report-pages button:first-child { margin-left: 0; }
+    .account-card .report-pages .active { border-color: var(--teal); background: var(--teal); color: #fff; }
+    /* With nothing to show, Bet History is a line of text and Unsettled Bet a shadowed strip */
+    .report-history:has(.report-empty) :is(thead, .report-pages), .report-open:has(.report-empty) thead { display: none; }
+    .report-history .report-empty { padding: 0; border: 0; }
+    .report-open .report-scroll { padding-bottom: 5px; }
+    .report-open .report-empty { padding: 1px 5px; border: 0; box-shadow: 0 3px 5px -3px #000; }
+    .report-states { justify-content: center; gap: 0; padding: 18px 5px 0; font-size: 12px; line-height: 18px; }
+    .account-card .report-states label { align-items: flex-start; gap: 4px; min-height: 24px; margin: 0 16px 0 0; }
+    .report-states input { width: 20px; height: 20px; border: 1px solid #adb5bd; border-radius: 50%; background: #fff; appearance: none; }
+    .report-states input:checked { border-color: var(--brown); background: var(--brown) radial-gradient(circle, #fff 3.500px, transparent 4px); }
+    .shell:has(.account-card, .rules) + .footer { margin-top: 0; }
+
     .filters { align-items: flex-start; justify-content: flex-start; height: 33px; padding: 1px 1.900px 0 6px; }
     .filters label { margin-left: auto; padding-top: 4px; }
+    .filters label b { position: relative; top: 0.700px; }
     .no-records { padding: 8px 10px; font-size: 14px; }
     .competition-row { padding: 0 14px; }
     /* As on mastan99.com, the in-play list scrolls inside its own box so the
@@ -868,10 +1129,10 @@ html:has(.auth-overlay:not(.closing)), body:has(.auth-overlay:not(.closing)) { o
     .top-games { grid-template-columns: repeat(4, 1fr); }
     .top-games svg { aspect-ratio: 91.7 / 70.6; }
     .launch-grid svg, .launch-grid .game-tile img { height: auto; aspect-ratio: 91.8 / 70; }
-    .provider-grid { grid-template-columns: repeat(3, 1fr); }
+    .provider-grid { grid-template-columns: repeat(3, 1fr); row-gap: 2px; padding-bottom: 1px; }
     .provider-grid svg { aspect-ratio: 123 / 73.5; }
-    .casino-heading { margin-top: 4px; }
-    .launch-grid + .casino-heading { margin-top: 2px; }
+    .casino-heading { margin-top: 0; }
+    .launch-grid + .casino-heading, .casino-heading + .casino-heading { margin-top: 2px; }
     .casino-heading + .provider-grid { margin-top: 3px; }
     .races { padding-bottom: 10px; background: #f7f7f7; }
     .race-countries { margin-bottom: 10px; padding-top: 1px; background: var(--teal); }
@@ -908,6 +1169,13 @@ html:has(.auth-overlay:not(.closing)), body:has(.auth-overlay:not(.closing)) { o
     .event-tabs .active { padding-bottom: 2px; }
     .event-tabs .active::before { content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: #fff; }
     .event-tabs button + button::after { content: ''; position: absolute; left: 0; top: 12px; height: 20px; border-left: 1px solid #fff; }
+    .event-tabs { position: relative; }
+    .event-tabs .event-tab-icon { position: absolute; padding: 0; color: #fff; }
+    .event-tabs .event-tab-icon::before, .event-tabs .event-tab-icon::after { content: none; }
+    .tab-score { top: 6px; right: 44px; height: 30px; }
+    .tab-tv { top: 13.25px; right: 10px; height: 22.5px; }
+    .m-cockfight { height: 34px; padding: 5px 15px; line-height: 24px; }
+    .m-cockfight .icon { top: -1.5px; margin-right: 5px; vertical-align: middle; }
     .event-title { height: 29px; padding: 0 8px; font-size: 14px; }
     .event-title b { font-size: 14px; text-transform: none; }
     .mk-row { border-bottom-color: #aaa; min-height: 36px; }
@@ -932,11 +1200,13 @@ html:has(.auth-overlay:not(.closing)), body:has(.auth-overlay:not(.closing)) { o
     .mk-cell b { line-height: 16px; }
     .mk-cell small { font-size: 12px; line-height: 14px; }
     .mk-runner b { font-size: 12px; }
-    .fancy-title { display: block; height: 28px; padding: 0; }
-    .fancy-title span { display: block; height: 28px; padding: 0; font-size: 12px; line-height: 28px; text-align: center; text-transform: none; }
+    .fancy-title { gap: 0; height: 28px; padding: 0; box-shadow: 0 -5px 5px -5px rgba(0, 0, 0, 0.5); }
+    .fancy-title button { flex: 1 1 0; height: 28px; padding: 0 10px; background: none; color: #fff; font-size: 12px; line-height: 28px; text-align: center; }
+    .fancy-title button.active { color: #000; }
+    .fancy-title em { top: -5px; }
     .fancy-tabs { flex-wrap: wrap; gap: 0; height: auto; margin-top: 8px; padding: 0; }
-    .fancy-tabs button { flex: 0 0 20%; height: 29px; padding: 0 2px; border: 1px solid #fff; border-width: 0 1px 1px 0; border-radius: 0; background: var(--brown); color: #fff; font-size: 12px; }
-    .fancy-tabs button:nth-child(n + 6) { flex: 1 1 auto; }
+    /* Each tab at least a fifth of the row; the ones that wrap share it */
+    .fancy-tabs button { flex: 1 1 auto; min-width: 20%; height: 29px; padding: 0; border: 1px solid #fff; border-width: 0 1px 1px 0; border-radius: 0; background: var(--brown); color: #fff; font-size: 12px; }
     .fancy-tabs .active { border-radius: 5px; color: #000; }
     .fancy-groups { display: block; }
     .fancy-group { display: grid; grid-template-columns: 60% 40%; margin-top: 0; }
@@ -956,7 +1226,7 @@ html:has(.auth-overlay:not(.closing)), body:has(.auth-overlay:not(.closing)) { o
     .slip-actions .btn { height: 42px; font-size: 15px; }
     .quick-stakes button { height: 34px; font-size: 13px; }
 
-    .auth-overlay { justify-content: flex-start; gap: 8px; padding: max(40px, 50vh - 223.6px) 10px 40px; }
+    .auth-overlay { justify-content: flex-start; gap: 8px; padding: max(40px, 50vh - 224px) 10px 40px; }
     .auth-overlay:has(.signup-card) { justify-content: safe center; padding: 20px 10px 18px; }
     .auth-card { width: 300px; padding: 26px 16px 16px; border-radius: 8px; }
     .auth-title { display: none; }
@@ -964,7 +1234,7 @@ html:has(.auth-overlay:not(.closing)), body:has(.auth-overlay:not(.closing)) { o
     .auth-field:focus-within { box-shadow: 0 1px 0 var(--teal); }
     .auth-field .icon { display: none; }
     .auth-forgot { margin: 7px auto 16px; color: #007bff; font-size: 12px; line-height: 18px; }
-    .auth-btn { background: var(--teal); border: 1px solid var(--brown); border-radius: 0; }
+    .auth-btn { height: 38px; background: var(--teal); border: 1px solid var(--brown); border-radius: 0; }
     .auth-btn + .auth-btn { margin-top: 4px; }
     form .auth-btn { margin-top: 0; }
     .auth-btn .icon { position: static; }
@@ -975,25 +1245,26 @@ html:has(.auth-overlay:not(.closing)), body:has(.auth-overlay:not(.closing)) { o
     .auth-social button { justify-content: flex-start; padding-left: 24.5px; }
     .auth-social button + button { gap: 1.8px; padding-left: 26.9px; }
 
-    .signup-card { --gap: 5px; width: 90vw; padding: 28.6px 20px 20px; }
+    /* mastan99.com's frame is 2px narrower than the screen */
+    .signup-card { --gap: 5px; width: calc(90vw - 1.8px); padding: 29.4px 20px 20px; }
     .signup-card .brand-logo { margin-bottom: 5px; }
     /* Below 16px an iPhone zooms the page into the field */
     .signup-card input { font-size: 16px; }
     .signup-card input::placeholder { font-size: 13px; }
-    .signup-btn { height: 52.3px; margin-top: 18.4px; border-radius: 7px; font-size: 13px; }
-    .signup-login { margin-top: 7px; }
+    .signup-btn { height: 53px; margin-top: 18.4px; border-radius: 7px; font-size: 13px; }
+    .signup-login { margin-top: 7.6px; }
 
     .others { grid-template-columns: 1fr; gap: 7.900px; padding: 8px 15px 16px; }
     .others a { height: 188.400px; }
 
     .rules { border: 0; font-size: 12px; }
-    .rules-head { height: 37px; padding: 0 6px; }
-    .rules-head h1 { padding-bottom: 6px; font-size: 18px; }
+    .rules-head { align-items: flex-start; height: 37px; padding: 6px; }
+    .rules-head h1 { font-size: 18px; }
     .rules-head button { margin-right: -7px; }
     .rules-body { padding: 15px 5px 5px; }
-    .rules-body h2 button { min-height: 51px; padding: 6px 19px; }
+    .rules-body h2 button { min-height: 51px; padding: 5.300px 19px 6px; }
     .rules-body ol { margin: 15px 20px 10px; border-color: #aaa; color: #b71e2d; }
-    .rules-body li { padding: 2px 3px; border-color: #aaa; line-height: 18px; }
+    .rules-body li { padding: 2px; border-color: #aaa; line-height: 18px; }
 
     .footer { min-height: 118.500px; margin-top: 30px; padding: 5px 0; background: #fff; border-top: 0; color: #000; font-size: 11px; line-height: 16.5px; text-align: center; }
     .footer-row { display: flex; align-items: center; }
@@ -1007,34 +1278,86 @@ html:has(.auth-overlay:not(.closing)), body:has(.auth-overlay:not(.closing)) { o
     .footer-copy { font-size: 12px; line-height: 24px; }
     .toasts { left: 10px; right: 10px; bottom: 12px; }
     .wa-chat ~ .toasts { bottom: 100px; }
+
+    /* Deposit and withdrawal: a row of their own under the logo, as on mastan99.com */
+    .topbar:has(.bank-btns) { height: 139.700px; }
+    .topbar:has(.bank-btns) .search { top: 104.700px; }
+    .bank-btns { position: absolute; top: 61.740px; left: 15px; right: 15px; height: 43px; margin: 0; padding: 3px 0; }
+    .bank-btn { flex: 1; height: 37px; line-height: 19.500px; }
+    .bank-btn .icon { width: 25px; height: 25px; margin-right: 5px; }
+    .bank-head { font-size: 12px; line-height: 18px; }
+    .bank-home .icon { width: 13.500px; height: 12px; margin-top: 7.960px; }
+    .bank-user { line-height: 19.500px; }
+    .bank-user .icon { top: -0.750px; }
+    .bank-main, .bank-side { flex-basis: 100%; max-width: 100%; }
+    .bank-amount > *, .bank-accounts > *, .bank-rules > div { padding: 10px; }
+    .bank-pay img { width: 120px; height: 120px; }
 }
 
 /* ---------------- DESKTOP ONLY ---------------- */
-@media (min-width: 769px) {
+@media (min-width: 768px) and (min-height: 500.02px), (min-width: 768px) and (pointer: fine), (min-width: 768px) and (pointer: none) {
     .topbar-rules { margin: -2px -1px 0 1px; }
+    /* Signed in, as on mastan99.com: two 15px lines of money, the name a little low, the menu flush with the screen's edge */
+    .topbar-account { gap: 15px; margin-left: 1px; }
+    .balance-box { margin-top: -2px; line-height: 15px; }
+    .dd-toggle { margin-top: 4.200px; }
+    .dd-menu { right: -15px; top: 29.700px; width: 170px; }
+    .dd-item { font-size: 14px; line-height: 24px; }
+
+    /* Account pages, as on mastan99.com: the card fills the column and its fields sit on a 12-column grid with 10px gutters */
+    .account-card { margin: 0; border-color: rgba(0, 0, 0, 0.125); border-radius: 4px; }
+    .account-card h1 { height: 37.800px; }
+    .account-card > form:not(.report-filter) { padding-top: 28px; }
+    .account-card > form:has(.button-values) { padding-top: 20px; }
+    .account-card label { max-width: calc((100% + 10px) / 3 - 10px); }
+    .account-card label span { margin-bottom: 8px; line-height: 15px; }
+    .account-card button { border: 1px solid #007bff; }
+    .account-card .report-filter > input, .report-filter select { width: calc((100% + 10px) / 6 - 10px); }
+    /* On a tablet the button gets too narrow for its word, which then breaks onto a second line, as on mastan99.com */
+    .account-card .report-filter button { width: calc((100% + 10px) / 12 - 10px); height: auto; min-height: 38px; padding: 6px 12px; line-height: 24px; overflow-wrap: anywhere; }
+    .report-states { padding: 17.500px 5px 14.500px; }
+    .button-values { grid-template-columns: repeat(2, calc((100% + 10px) / 4 - 10px)); margin: 0; }
+    .button-values b { line-height: 15px; }
     .btn-signup, .btn-login { padding-bottom: 2px; }
     .sidebar-title { padding-bottom: 0.600px; font-weight: 500; }
     .sidebar-title .icon { margin-right: 1px; }
-    .sidebar-link { box-sizing: content-box; height: 24.600px; }
     .tree { padding: 5px 4px 3.500px 10px; }
-    .tree-toggle { min-height: 20.300px; padding: 1.600px 0 0.400px; }
-    .tree-toggle .icon { width: 15px; height: 15px; margin: 0 -0.500px 0 -0.500px; }
+    .tree-toggle { gap: 3.670px; min-height: 20px; padding: 2.600px 0 0; }
+    .tree-toggle .icon { width: 15px; height: 15px; margin: -0.600px -0.500px 0; }
+
+    .fancy-title button, .fancy-tabs button { border-right: 1px solid var(--teal); }
 
     .ticker { padding-bottom: 5px; }
-    .ticker-card { gap: 7px; height: 46.600px; }
-    .ticker-date { margin-bottom: -1.200px; padding: 1px 6.600px; }
+    .ticker-card { gap: 2px; height: auto; padding: 5px 6px; }
+    .ticker-info { display: block; padding-top: 1.050px; line-height: normal; }
+    .ticker-name { margin-left: 5px; }
+    .ticker-date { display: block; width: 110px; padding: 2px; text-align: center; }
 
-    .filters { align-items: flex-start; height: 33px; padding-top: 4px; }
-    .pill { height: auto; padding: 0 10px; line-height: 24px; }
-    .filters label { margin: 1px 0 0 13.700px; }
-    .filters select { width: 106.700px; height: 22.700px; font-weight: 500; }
+    /* As on mastan99.com the pills hang 13% in from the right, whatever the
+       width of View by, so at some widths the two overlap */
+    .filters { display: block; position: relative; height: 34.050px; }
+    .pills { display: flex; position: absolute; top: 4px; right: 13%; }
+    .pill { height: auto; margin: 0 1px; padding: 0 10px; line-height: 24px; }
+    .filters label { display: block; float: right; margin: 5px 0; line-height: normal; }
+    .filters label b { margin-right: 3px; font-weight: 600; }
+    .filters select { width: auto; height: auto; padding: 2px; font-weight: 500; line-height: normal; }
     .ev-head { height: 28.300px; padding-bottom: 1px; }
     /* The line between rows adds to them, whatever a screen makes of 1px */
-    .ev-row { box-sizing: content-box; height: 25px; }
+    /* As on mastan99.com the name takes 80% and the icons 20%: a long name
+       wraps, and icons that don't fit drop to a second line, so the row grows */
+    .ev-row { box-sizing: content-box; height: auto; min-height: 25px; }
+    .ev-game { display: flow-root; position: relative; top: -0.500px; align-self: center; padding: 0 15px; line-height: 15px; }
+    .ev-title { display: block; float: left; position: relative; width: 80%; }
+    .ev-title .ev-sport { display: inline-block; margin-right: 5px; vertical-align: middle; }
+    .ev-name { overflow: visible; white-space: normal; }
+    .ev-icons { display: block; float: left; width: 20%; padding: 0; text-align: right; }
+    .ev-icons > span { display: inline-grid; width: 25px; height: 15px; margin-top: 2px; padding-top: 1.800px; vertical-align: top; }
+    .ev-pin { display: inline-block; width: 14px; height: 16.500px; margin-top: 1px; padding: 2.300px 0 0; vertical-align: top; }
+    .ev-icons > [title='Live TV'] .icon { margin-top: -1.200px; }
+    .ev-icons > [title='Virtual game'] .icon { margin-top: -4.050px; }
+    .ev-click { position: absolute; top: 0; right: 0; margin: 0; }
     .ev-f { -webkit-text-stroke: 0.350px; }
-    .ev-head .ev-cols { width: calc((100% + 15px) * 0.37); }
-    .ev-name { padding-bottom: 2.600px; }
-    .ev-icons { padding: 3px 15px 0 0; }
+    .ev-head .ev-cols { position: relative; top: -0.500px; width: calc((100% + 15px) * 0.37); }
 
     .event-side { flex-basis: calc(30% - 2px); }
     .event-title { height: 35.500px; }
@@ -1062,21 +1385,27 @@ html:has(.auth-overlay:not(.closing)), body:has(.auth-overlay:not(.closing)) { o
     .race-times { padding: 5px 0 4.800px; }
     .race-times a { line-height: 15px; }
 
-    .casino-bar { height: 39.300px; margin-top: 4px; padding: 0 3.600px 0 10px; }
-    .casino-bar > b { gap: 4px; font-size: 16px; font-weight: 900; }
-    .casino-bar input { width: 168.700px; padding: 1px 2px; }
+    .casino-bar { height: 39.100px; margin-top: 4px; padding: 0 3px 0 10px; }
+    .casino-bar > b { gap: 4.690px; font-size: 16px; font-weight: 900; }
+    .casino-bar > b .icon { position: relative; top: 1.130px; }
+    /* A plain browser box, framed in brown, as on mastan99.com */
+    .casino-bar input { width: 156.500px; padding: 1px 2px; border: 2px inset #767676; }
     .casino-providers button { padding: 0 16px; }
-    .casino-bar label { margin-top: -2px; }
+    .casino-bar label { height: 32px; margin-top: -1.100px; border: 1px solid var(--brown); }
     .casino-bar label .icon { width: 19px; height: 19px; }
     .casino-categories { margin: 0 0 5px; padding: 5px 0; background: none; }
     .casino-categories button { gap: 0; min-width: 0; line-height: 15px; }
     .casino-categories button:not(.active) { background: var(--grey); }
 
     .rules-head { height: 37.800px; }
+    .rules-head h1 { position: relative; top: -0.500px; }
     .rules-head button { margin: -5px -7px 0 0; }
+    .rules-body h2 button { padding-top: 5.200px; }
 
     .auth-overlay { justify-content: flex-start; padding-top: max(40px, 50vh - 241.4px); padding-bottom: 0; }
-    .auth-overlay:has(.signup-card) { justify-content: safe center; padding: 5.5vh 10px 1.5vh; }
+    /* mastan99.com shows the signup page in a frame 15px down from the top,
+       with the card centred in it */
+    .auth-overlay:has(.signup-card) { justify-content: flex-start; padding: calc(15px + 5vh) 10px 5vh; }
     .auth-card { width: 315px; padding: 20px; }
     .auth-title { gap: 2.500px; }
     .auth-title .icon { margin-right: -2px; }
@@ -1093,4 +1422,18 @@ html:has(.auth-overlay:not(.closing)), body:has(.auth-overlay:not(.closing)) { o
     .footer { padding-left: 19px; }
     .footer-marks { top: 40px; }
     .footer-copy { margin-left: -19px; }
+}
+
+/* ---------------- TABLET ----------------
+   From 768px to 1100px mastan99.com keeps the desktop page 1100px wide and
+   lets it scroll sideways, rather than squeezing it. */
+@media (min-width: 768px) and (max-width: 1100px) and (min-height: 500.02px), (min-width: 768px) and (max-width: 1100px) and (pointer: fine), (min-width: 768px) and (max-width: 1100px) and (pointer: none) {
+    body { overflow-x: auto; }
+    #root { width: 1100px; }
+    .auth-card { width: 350px; }
+}
+
+/* mastan99.com shows the strip of featured matches only on screens 1200px wide or more */
+@media (min-width: 768px) and (max-width: 1199.98px) and (min-height: 500.02px), (min-width: 768px) and (max-width: 1199.98px) and (pointer: fine), (min-width: 768px) and (max-width: 1199.98px) and (pointer: none) {
+    .home > .ticker { display: none; }
 }

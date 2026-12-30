@@ -25,7 +25,6 @@ SPORTS = [
     (4339, "Greyhound Racing"),
     (2378961, "Politics"),
     (99998, "Int Casino"),
-    (99994, "Kabaddi"),
     (99990, "Sports Book"),
     (99991, "Binary"),
     (99992, "Genius"),
@@ -34,6 +33,7 @@ SPORTS = [
     (99995, "Table Tennis"),
     (99996, "Volleyball"),
     (99997, "Ice Hockey"),
+    (99986, "Darts"),
     (99985, "Futsal"),
 ]
 SPORT_NAMES = dict(SPORTS)
@@ -48,11 +48,11 @@ FORMATS = {
     "tennis": {"hours": 3, "draw": False},
     "basketball": {"hours": 2.5, "draw": False},
     "baseball": {"hours": 3.5, "draw": False},
-    "kabaddi": {"hours": 1, "draw": False},
     "tabletennis": {"hours": 1, "draw": False},
     "volleyball": {"hours": 2, "draw": False},
     "hockey": {"hours": 2.5, "draw": True},
     "futsal": {"hours": 1.5, "draw": True},
+    "darts": {"hours": 2, "draw": False},
     # One name, no teams: listed without prices
     "single": {"hours": 24, "draw": False},
 }
@@ -158,11 +158,9 @@ FIXTURES = [
     (2, "A Rublev", "G Dimitrov", "ATP Vienna", "tennis", -0.8, "OT"),
     (2, "H Hurkacz", "C Norrie", "ATP Basel", "tennis", 2.0, "O"),
 
-    # ---- Kabaddi ----
-    (99994, "Patna Pirates", "Jaipur Pink Panthers", "Pro Kabaddi League", "kabaddi", -0.3, "OB"),
-    (99994, "Bengaluru Bulls", "U Mumba", "Pro Kabaddi League", "kabaddi", 2, "OB"),
-    (99994, "Puneri Paltan", "Dabang Delhi KC", "Pro Kabaddi League", "kabaddi", -0.7, "OB"),
-    (99994, "Tamil Thalaivas", "Gujarat Giants", "Pro Kabaddi League", "kabaddi", 3.5, "OB"),
+    # ---- Kabaddi: taken off, as mastan99.com lists none; the places stay so
+    # the event ids after them don't move ----
+    None, None, None, None,
 
     # ---- Basketball ----
     (7522, "Los Angeles Lakers", "Boston Celtics", "NBA", "basketball", -0.8, "OT"),
@@ -221,6 +219,12 @@ FIXTURES = [
     # ---- Listed by name, no market yet ----
     (2378961, "Assembly Election", "", "Others", "single", 24 * 14, ""),
     (99991, "Binary", "", "Others", "single", -0.5, ""),
+
+    # ---- Darts ----
+    (99986, "L Littler", "L Humphries", "PDC World Championship", "darts", -0.4, "O"),
+    (99986, "M van Gerwen", "G Price", "PDC World Championship", "darts", 1.5, "O"),
+    (99986, "R Cross", "S Bunting", "PDC World Championship", "darts", 3, "O"),
+    (99986, "J Clayton", "D Chisnall", "PDC World Championship", "darts", 4.5, "O"),
 ]
 
 # ---- Racing -------------------------------------------------------------
@@ -260,6 +264,17 @@ RUN_RATE = {"test": 3.3, "odi": 5.6, "t20": 8.3, "t10": 11.5}
 WICKET_CHANCE = {"test": 0.07, "odi": 0.1, "t20": 0.17, "t10": 0.2}
 BATTERS = ["R Sharma", "V Patel", "A Singh", "K Rao", "S Iyer", "M Khan",
            "D Joshi", "H Desai", "N Reddy", "P Kumar", "T Mehta", "J Shah"]
+BOWLERS = ["P Nair", "L Fernandes", "G Bhatt", "C Menon", "Z Qureshi", "F Ali"]
+# What one legal ball scores, and how often, by format (dot, 1, 2, 3, 4, 6)
+BALL_RUNS = (0, 1, 2, 3, 4, 6)
+BALL_WEIGHTS = {
+    "test": (66, 23, 4, 1, 5.5, 0.5),
+    "odi": (48, 33, 6, 1, 9, 3),
+    "t20": (35, 36, 8, 1, 12, 5),
+    "t10": (31, 30, 8, 1, 18, 12),
+}
+# The scoreboard's word for the last ball
+BALL_CALL = {0: "DOT BALL", 1: "SINGLE", 2: "DOUBLE", 3: "TRIPLE", 4: "FOUR", 6: "SIX"}
 
 # Betfair-style price ladder: (prices below this, step)
 TICKS = [(2, 0.01), (3, 0.02), (4, 0.05), (6, 0.1), (10, 0.2), (20, 0.5),
@@ -302,6 +317,15 @@ def _ordinal(n: int) -> str:
     return f"{n}{suffix}"
 
 
+def _short(name: str) -> str:
+    # A side's code on the scoreboard: "South Africa W" -> "SA W", "Australia" -> "AUS"
+    women = name.endswith(" W")
+    base = name[:-2] if women else name
+    words = [w for w in re.split(r"[\s\-/]+", base) if w]
+    code = "".join(w[0] for w in words).upper() if len(words) > 1 else base[:3].upper()
+    return f"{code} W" if women else code
+
+
 def _iso(ts: float) -> str:
     return datetime.fromtimestamp(ts, timezone.utc).isoformat()
 
@@ -311,7 +335,10 @@ class MockFeed(MarketFeed):
 
     def _fixtures(self, now: float) -> list[dict]:
         out = []
-        for i, (sport_id, home, away, comp, fmt, offset_h, flags) in enumerate(FIXTURES):
+        for i, fixture in enumerate(FIXTURES):
+            if fixture is None:
+                continue
+            sport_id, home, away, comp, fmt, offset_h, flags = fixture
             start = _block_start(now) + offset_h * 3600
             end = start + max(24, FORMATS[fmt]["hours"]) * 3600
             draw = FORMATS[fmt]["draw"]
@@ -420,29 +447,86 @@ class MockFeed(MarketFeed):
     # ---- cricket --------------------------------------------------------
 
     def _innings(self, eid: int, inn: int, balls: int, fmt: str, target: Optional[int]) -> dict:
-        runs = wickets = partnership = 0
+        """Ball by ball, so the scoreboard can show the batters, the bowler and the overs"""
+        order = random.Random(f"{eid}-{inn}-order").sample(BATTERS, 11)
+        attack = random.Random(f"{eid}-{inn}-attack").sample(BOWLERS, 5)
+        bat = [{"name": n, "runs": 0, "balls": 0, "fours": 0, "sixes": 0, "order": i} for i, n in enumerate(order)]
+        crease = [0, 1]  # crease[0] is on strike
+        next_in = 2
+        bowling: dict[str, dict] = {}
+        bowler = None
+        runs = wickets = played = 0
+        p_runs = p_balls = 0
         series: list[float] = []
-        played = 0
+        overs: list[list[str]] = []
+        last_wicket = None
+        last_call = ""
+        wicket_chance = WICKET_CHANCE[fmt] * 1.3 / 6
+        weights = BALL_WEIGHTS[fmt]
         for over in range((balls + 5) // 6):
             r = random.Random(f"{eid}-{inn}-{over}")
-            over_runs = max(0, round(r.gauss(RUN_RATE[fmt], 2.6)))
-            fell = r.random() < WICKET_CHANCE[fmt]
-            in_over = min(6, balls - over * 6)
-            if in_over < 6:
-                over_runs = round(over_runs * in_over / 6)
-                fell = fell and in_over >= 3
-            runs += over_runs
-            partnership += over_runs
-            played = over * 6 + in_over
-            if fell:
-                wickets += 1
-                partnership = 0
-            if in_over == 6:
+            name = attack[over % len(attack)]
+            bowler = bowling.setdefault(name, {"name": name, "balls": 0, "runs": 0, "wickets": 0, "maidens": 0})
+            this: list[str] = []
+            over_runs = 0
+            for _ in range(min(6, balls - over * 6)):
+                striker = bat[crease[0]]
+                striker["balls"] += 1
+                bowler["balls"] += 1
+                played += 1
+                p_balls += 1
+                if r.random() < wicket_chance:
+                    wickets += 1
+                    bowler["wickets"] += 1
+                    this.append("W")
+                    last_call = "WICKET"
+                    last_wicket = {"name": striker["name"], "runs": striker["runs"], "balls": striker["balls"]}
+                    p_runs = p_balls = 0
+                    if wickets == 10:
+                        break
+                    crease[0] = next_in
+                    next_in += 1
+                else:
+                    run = r.choices(BALL_RUNS, weights)[0]
+                    runs += run
+                    over_runs += run
+                    p_runs += run
+                    bowler["runs"] += run
+                    striker["runs"] += run
+                    striker["fours"] += run == 4
+                    striker["sixes"] += run == 6
+                    this.append(str(run))
+                    last_call = BALL_CALL[run]
+                    if run % 2:
+                        crease.reverse()
+                if target and runs >= target:
+                    break
+            overs.append(this)
+            if len(this) == 6:
+                bowler["maidens"] += over_runs == 0
+                crease.reverse()
                 series.append(round(runs / (over + 1), 2))
             if wickets == 10 or (target and runs >= target):
                 break
-        return {"runs": runs, "wickets": wickets, "balls": played,
-                "partnership": partnership, "series": series}
+        at_crease = sorted((bat[i] for i in crease), key=lambda b: b["order"])
+        batters = [
+            {"name": b["name"], "runs": b["runs"], "balls": b["balls"], "fours": b["fours"], "sixes": b["sixes"],
+             "sr": round(b["runs"] * 100 / b["balls"], 2) if b["balls"] else 0.0,
+             "striker": b is bat[crease[0]] and wickets < 10}
+            for b in at_crease
+        ]
+        # Between overs the bowler's row is empty, as on mastan99.com
+        in_over = played % 6 != 0 and wickets < 10
+        bowler_row = {"name": "", "overs": "0.0", "runs": 0, "maidens": 0, "wickets": 0, "eco": 0.0}
+        if in_over and bowler:
+            bb = bowler["balls"]
+            bowler_row = {"name": bowler["name"], "overs": f"{bb // 6}.{bb % 6}", "runs": bowler["runs"],
+                          "maidens": bowler["maidens"], "wickets": bowler["wickets"],
+                          "eco": round(bowler["runs"] * 6 / bb, 2) if bb else 0.0}
+        recent = [{"number": len(overs) - i, "balls": overs[-1 - i]} for i in range(min(2, len(overs)))]
+        return {"runs": runs, "wickets": wickets, "balls": played, "partnership": p_runs,
+                "partnership_balls": p_balls, "series": series, "batters": batters, "bowler": bowler_row,
+                "overs_list": recent, "last_wicket": last_wicket, "last_call": last_call}
 
     def _cricket_score(self, fx: dict, now: float) -> dict:
         eid, fmt = fx["event_id"], fx["format"]
@@ -493,13 +577,20 @@ class MockFeed(MarketFeed):
         else:
             message = f"{batting} are {current['runs']} for {current['wickets']} after {overs} overs."
 
-        seed = rng.randint(0, 100)
-        w = current["wickets"]
-        lead = int(current["partnership"] * 0.6)
-        batters = [
-            {"name": BATTERS[(seed + w) % len(BATTERS)], "runs": lead + (seed % 30 if w < 2 else 0)},
-            {"name": BATTERS[(seed + w + 5) % len(BATTERS)], "runs": current["partnership"] - lead},
-        ]
+        def side(inn: Optional[dict]) -> Optional[dict]:
+            if not inn:
+                return None
+            ib = inn["balls"]
+            return {"runs": inn["runs"], "wickets": inn["wickets"], "overs": f"{ib // 6}.{ib % 6}",
+                    "crr": round(inn["runs"] * 6 / ib, 2) if ib else 0.0}
+
+        home_inn, away_inn = (current, None) if innings == 1 else (first, current)
+        if complete:
+            target_text = message
+        elif target:
+            target_text = f"{_short(batting)} need {target - current['runs']} runs off {cap - b} balls"
+        else:
+            target_text = ""
         return {
             "type": "cricket",
             "format": fmt,
@@ -518,7 +609,19 @@ class MockFeed(MarketFeed):
             "message": message,
             "complete": complete,
             "rr_series": current["series"],
-            "batters": batters,
+            "batters": current.get("batters", []),
+            # The stadium scoreboard
+            "teams": [
+                {"name": fx["home"], "short": _short(fx["home"]), "score": side(home_inn)},
+                {"name": fx["away"], "short": _short(fx["away"]), "score": side(away_inn)},
+            ],
+            "rrr": round((target - current["runs"]) * 6 / (cap - b), 2) if target and not complete and cap > b else None,
+            "target_text": target_text,
+            "last_ball": current.get("last_call", ""),
+            "partnership": {"runs": current["partnership"], "balls": current.get("partnership_balls", 0)},
+            "last_wicket": current.get("last_wicket"),
+            "recent_overs": current.get("overs_list", []),
+            "bowler": current.get("bowler"),
         }
 
     def _fancy(self, fx: dict, score: dict, now: float) -> tuple[list[dict], Optional[dict]]:
@@ -582,9 +685,13 @@ class MockFeed(MarketFeed):
                 cur[random.Random(f"{eid}-g{g}").random() < 0.5] += 1
                 if max(cur) >= 6 and abs(cur[0] - cur[1]) >= 2 or max(cur) == 7:
                     sets.append([0, 0])
+            # Points in the game being played, for the scoreboard's POINT column
+            pr = random.Random(f"{eid}-pt{int((now - fx['start']) / 40)}")
+            points = [pr.choice(["0", "15", "30", "40"]) for _ in range(2)]
             return {"type": "tennis",
                     "home": " ".join(str(s[0]) for s in sets),
                     "away": " ".join(str(s[1]) for s in sets),
+                    "points": points,
                     "status": f"Set {len(sets)}"}
         if fmt == "football":
             clock = min(90, minutes if minutes < 45 else max(45, minutes - 15))
@@ -610,8 +717,8 @@ class MockFeed(MarketFeed):
                     "home": " ".join(str(s[0]) for s in sets),
                     "away": " ".join(str(s[1]) for s in sets),
                     "status": f"Set {len(sets)}"}
-        # basketball, baseball, kabaddi, ice hockey, futsal: running total
-        per_min = {"basketball": 1.6, "baseball": 0.06, "kabaddi": 0.9, "hockey": 0.04, "futsal": 0.08}.get(fmt, 1)
+        # basketball, baseball, ice hockey, futsal, darts (sets): running total
+        per_min = {"basketball": 1.6, "baseball": 0.06, "hockey": 0.04, "futsal": 0.08, "darts": 0.03}.get(fmt, 1)
         r = random.Random(f"pts-{eid}")
         home = int(minutes * per_min * r.uniform(0.85, 1.15))
         away = int(minutes * per_min * r.uniform(0.85, 1.15))

@@ -10,12 +10,14 @@ interface Props {
     error: string | null
     striped?: boolean
     footer?: ReactNode
+    // Names the report for the stylesheet
+    className?: string
 }
 
 // A signed-in player's report: a titled card with filters over a table
-export default function Report({ title, children, columns, rows, loading, error, striped, footer }: Props) {
+export default function Report({ title, children, columns, rows, loading, error, striped, footer, className }: Props) {
     return (
-        <div className="account-card report">
+        <div className={`account-card report ${className ?? ''}`}>
             <h1>{title}</h1>
             {children}
             <div className="report-scroll">

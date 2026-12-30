@@ -33,6 +33,8 @@ const LayoutContext = createContext<LayoutApi | null>(null)
 const EVENTS_REFRESH_MS = 15000
 const NO_EVENTS: ExchangeEvent[] = []
 const NO_TABLES: CasinoTable[] = []
+// A signed-in player's own pages
+const ACCOUNT_PAGES = ['/statement', '/bet-history', '/bets', '/button-values', '/change-password']
 
 export function useLayout(): LayoutApi {
     const ctx = useContext(LayoutContext)
@@ -57,7 +59,7 @@ function TreeToggle({ label, open, onClick }: { label: string; open: boolean; on
     )
 }
 
-function Sidebar({ events, tables }: { events: ExchangeEvent[]; tables: CasinoTable[] }) {
+function Sidebar({ events, tables, signedIn }: { events: ExchangeEvent[]; tables: CasinoTable[]; signedIn: boolean }) {
     const [others, setOthers] = useState(true)
     const [sports, setSports] = useState(true)
     // Open branches: sport ids, and "sport|tournament" under them
@@ -79,6 +81,16 @@ function Sidebar({ events, tables }: { events: ExchangeEvent[]; tables: CasinoTa
 
     return (
         <aside className="sidebar d-only" aria-label="Sports directory">
+            {signedIn && (
+                <>
+                    <Link to="/deposit" className="sidebar-bank sidebar-deposit">
+                        <Icon name="deposit" size={23} /> Deposit
+                    </Link>
+                    <Link to="/withdraw" className="sidebar-bank sidebar-withdraw">
+                        <Icon name="withdraw" size={23} /> Withdraw
+                    </Link>
+                </>
+            )}
             <button type="button" className="sidebar-title" onClick={() => setOthers((o) => !o)} aria-expanded={others}>
                 Others <Icon name="chevron" size={14} />
             </button>
@@ -184,6 +196,8 @@ export default function Layout() {
     const featured = useMemo(() => featuredCompetition(events), [events])
     const isEvent = pathname.startsWith('/event/')
     const isRules = pathname === '/rules'
+    // On a phone mastan99.com drops the match strip and the tabs on these pages
+    const bare = isEvent || isRules || ACCOUNT_PAGES.includes(pathname)
     const isPredix = pathname === '/casino' && new URLSearchParams(search).get('provider')?.toUpperCase() === PREDIX
     const isCasino = pathname === '/casino' && !isPredix
     const isInplay = pathname === '/home' || loginRoute
@@ -205,13 +219,13 @@ export default function Layout() {
         <LayoutContext.Provider value={layoutApi}>
             <header className="header">
                 <Header />
-                {!isEvent && !isRules && <MatchTicker events={events} className="m-only" />}
+                {!bare && <MatchTicker events={events} className="m-only" />}
                 {featured && (
                     <Link to={competitionPath(4, featured.name)} className="red-banner m-only">
                         <span>{featured.label}</span>
                     </Link>
                 )}
-                {!isEvent && !isRules && (
+                {!bare && (
                     <nav className="main-tabs m-only" aria-label="Main">
                         {mainTab('/home', 'INPLAY', isInplay)}
                         {mainTab(sportPath(4), 'SPORTS', pathname.startsWith('/sport/') && !isSportsBook)}
@@ -236,7 +250,8 @@ export default function Layout() {
                                 >
                                     <Icon name={s.icon} size={20} />
                                     <span>{s.name}</span>
-                                    {s.highlight && <em>NEW</em>}
+                                    {/* mastan99.com drops Predix's tag on the sports page */}
+                                    {s.highlight && (isInplay || s.id !== PREDIX_ID) && <em>NEW</em>}
                                 </Link>
                             )
                         })}
@@ -253,14 +268,15 @@ export default function Layout() {
             </header>
 
             <div className="shell">
-                <Sidebar events={events} tables={tables ?? NO_TABLES} />
+                <Sidebar events={events} tables={tables ?? NO_TABLES} signedIn={signedIn} />
                 <main className="content">
                     <GameMoney toast={toast} />
                     <Outlet />
                 </main>
             </div>
             <Footer />
-            {signedIn && <WhatsAppChat />}
+            {/* mastan99.com offers the chat only on the match lists and the casino lobby */}
+            {signedIn && (isList || pathname === '/casino') && <WhatsAppChat />}
 
             <AuthModal mode={modal} onClose={closeAuth} onMode={setAuthMode} />
 

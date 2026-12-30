@@ -36,24 +36,31 @@ function UserMenu() {
     const { account, logout } = useAuth()
     const [open, setOpen] = useState(false)
     const ref = useDismiss(open, () => setOpen(false))
+    // With a mouse the menu opens on hover, as on mastan99.com
+    const hover = useMemo(() => window.matchMedia('(hover: hover) and (pointer: fine)').matches, [])
     if (!account) return null
 
     return (
-        <div className="dd" ref={ref}>
-            <button type="button" className="dd-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <div className="dd" ref={ref} onMouseEnter={hover ? () => setOpen(true) : undefined} onMouseLeave={hover ? () => setOpen(false) : undefined}>
+            <button type="button" className="dd-toggle" aria-expanded={open} onClick={() => setOpen((o) => hover || !o)}>
                 <span>{account.username}</span>
-                <Icon name="chevron" size={15} />
+                <Icon name="chevron" size={15} className="d-only" />
             </button>
             {open && (
                 <div className="dd-menu" onClick={() => setOpen(false)}>
+                    <Link to="/home" className="dd-item m-only">Home</Link>
                     <Link to="/statement" className="dd-item">Account Statement</Link>
                     <Link to="/bet-history" className="dd-item">Bet History</Link>
                     <Link to="/bets" className="dd-item">Unsettled Bet</Link>
                     <Link to="/button-values" className="dd-item">Set Button Values</Link>
                     <Link to="/change-password" className="dd-item">Change Password</Link>
-                    <Link to="/rules" className="dd-item m-only">Rules</Link>
-                    <hr />
-                    <button type="button" className="dd-item dd-logout" onClick={logout}>Signout</button>
+                    {/* mastan99.com's phone menu says Rule and Logout */}
+                    <Link to="/rules" className="dd-item m-only">Rule</Link>
+                    <hr className="d-only" />
+                    <button type="button" className="dd-item dd-logout" onClick={logout}>
+                        <span className="d-only">Signout</span>
+                        <b className="m-only">Logout</b>
+                    </button>
                 </div>
             )}
         </div>
@@ -112,6 +119,7 @@ function Search() {
 export default function Header() {
     const { portal, account } = useAuth()
     const { openAuth } = useLayout()
+    const exposure = account?.exposure ? fmtAmount(account.exposure) : 0
 
     return (
         <div className="topbar">
@@ -121,13 +129,32 @@ export default function Header() {
             <Link to="/home" className="brand" aria-label="Home">
                 <Logo brand={portal?.brand_name} height={60} />
             </Link>
+            {account && (
+                <div className="bank-btns">
+                    <Link to="/deposit" className="bank-btn bank-deposit">
+                        <Icon name="depositLine" />
+                        deposit
+                    </Link>
+                    <Link to="/withdraw" className="bank-btn bank-withdraw">
+                        <Icon name="withdrawLine" />
+                        withdrawal
+                    </Link>
+                </div>
+            )}
             <Search />
             <Link to="/rules" className="topbar-rules d-only">Rules</Link>
             {account ? (
                 <div className="topbar-account">
                     <div className="balance-box">
-                        <span>Balance: <b>{fmtMoney(account.available)}</b></span>
-                        <Link to="/bets">Exposure: <b>{account.exposure ? fmtAmount(account.exposure) : 0}</b></Link>
+                        <span>
+                            <span className="d-only">Balance: </span>
+                            <Icon name="bank" size={14} className="m-only" />
+                            <b>{fmtMoney(account.available)}</b>
+                        </span>
+                        <Link to="/bets">
+                            <span className="d-only">Exposure: <b>{exposure}</b></span>
+                            <span className="m-only">Exp: {exposure}</span>
+                        </Link>
                     </div>
                     <UserMenu />
                 </div>
