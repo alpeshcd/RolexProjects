@@ -1,56 +1,86 @@
-import { useState, useEffect } from 'react'
-import { Link, useLocation } from 'react-router-dom'
-import {
-    Card,
-    Button,
-    Select,
-    Tag,
-    Modal,
-    Space,
-    Breadcrumb,
-    Typography,
-    Row,
-    Col,
-    Statistic,
-} from 'antd'
-import {
-    ReloadOutlined,
-    DownloadOutlined,
-    FileTextOutlined,
-} from '@ant-design/icons'
+import { useState, useEffect, useMemo } from 'react'
+import { useLocation } from 'react-router-dom'
 import toast from '@/components/ui/toast'
 import Notification from '@/components/ui/Notification'
 import { apiGetAccountStatements } from '@/services/StatementsService'
 import type { StatementItem } from '@/@types/statement'
-import { MdReceiptLong } from 'react-icons/md'
+import {
+    RpPage,
+    RpFilterCard,
+    RpField,
+    RpFilterButton,
+    RpTable,
+    fmtSlashDateTime,
+} from '@/components/rolexpanel'
+import type { RpColumn } from '@/components/rolexpanel'
+import './StatementView.css'
 
-const { Title, Text } = Typography
+const PAGE_SIZE = 50
+
+/** Type filter: each option matches one or more statement types. */
+const TYPE_FILTERS: { label: string; value: string; types: string[] }[] = [
+    { label: 'Settlement', value: 'settlement', types: ['profit & loss'] },
+    {
+        label: 'Deposit/Withdraw',
+        value: 'deposit_withdraw',
+        types: ['deposit', 'withdraw'],
+    },
+]
+
+type SiteUserOption = {
+    value: string
+    username: string
+    label: string
+    title: string
+}
+
+const money = (n?: number | null) => Number(n ?? 0).toFixed(2)
+
+/** "01/01/2027 16:28:05" (24-hour), as in the reference's Desc header. */
+const nowStamp = () => {
+    const d = new Date()
+    const p = (n: number) => String(n).padStart(2, '0')
+    return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+
+/** Header text with the reference's small dotted marks under it. */
+const headWithMarks = (text: string, marks: string) => (
+    <>
+        {text}
+        <span className="rp-underline-code">{marks}</span>
+    </>
+)
 
 const StatementView = () => {
     const location = useLocation()
-    const queryUser = new URLSearchParams(location.search).get('user') || new URLSearchParams(location.search).get('username') || ''
+    const params = new URLSearchParams(location.search)
+    const queryUser = params.get('user') || params.get('username') || ''
 
     const [statements, setStatements] = useState<StatementItem[]>([])
     const [loading, setLoading] = useState<boolean>(true)
+    const [stamp, setStamp] = useState<string>(nowStamp)
+    const [page, setPage] = useState(0)
 
-    // Filter states
-    const [selectedUser, setSelectedUser] = useState<string>(queryUser || 'All')
+    // Values in the filter card, and the ones applied by Search
+    const [userDraft, setUserDraft] = useState<string>(queryUser)
+    const [typeDraft, setTypeDraft] = useState<string>('')
+    const [selectedUser, setSelectedUser] = useState<string>(queryUser)
     const [selectedType, setSelectedType] = useState<string>('')
-    const [selectedDetail, setSelectedDetail] = useState<StatementItem | null>(null)
 
     const fetchStatements = async () => {
         setLoading(true)
         try {
             const data = await apiGetAccountStatements()
             setStatements(data)
-        } catch (err: any) {
+        } catch (err) {
             console.error('Failed to load statements', err)
             toast.push(
                 <Notification title="Error" type="danger">
                     Failed to fetch statement records.
-                </Notification>
+                </Notification>,
             )
         } finally {
+            setStamp(nowStamp())
             setLoading(false)
         }
     }
@@ -61,357 +91,229 @@ const StatementView = () => {
 
     // Follow ?user= when it changes while the page stays mounted (e.g. from Global Search)
     useEffect(() => {
-        if (queryUser) setSelectedUser(queryUser)
+        if (queryUser) {
+            setUserDraft(queryUser)
+            setSelectedUser(queryUser)
+            setPage(0)
+        }
     }, [queryUser])
 
-    // Dropdown options come from the data so every option can match something
-    const accountOptions = Array.from(new Set(statements.map((s) => s.site_user).filter(Boolean))).sort()
-    const typeOptions = Array.from(new Set(statements.map((s) => s.type).filter(Boolean))).sort()
+    // Site user options come from the data so every option matches something
+    const userOptions = useMemo(() => {
+        const opts: SiteUserOption[] = []
+        statements.forEach((s) => {
+            if (!s.site_user || opts.some((o) => o.value === s.site_user))
+                return
+            const hasParts = Boolean(s.username && s.domain)
+            opts.push({
+                value: s.site_user,
+                username: s.username || '',
+                label: hasParts ? `${s.username} (${s.domain})` : s.site_user,
+                title: hasParts ? `${s.username}-${s.domain}` : s.site_user,
+            })
+        })
+        return opts
+    }, [statements])
 
-    const filteredStatements = statements.filter((item) => {
-        if (selectedType && selectedType !== 'Select type' && selectedType !== 'All') {
-            if (item.type.toLowerCase() !== selectedType.toLowerCase()) return false
-        }
-        if (selectedUser && selectedUser !== 'All') {
-            // Matches a full account label ("Mastan777 (mastan247.club)") or a bare username from ?user=
-            const sel = selectedUser.trim().toLowerCase()
-            const matchesAccount = (item.site_user || '').toLowerCase() === sel
-            const matchesUsername = (item.username || '').toLowerCase() === sel
-            if (!matchesAccount && !matchesUsername) return false
-        }
-        return true
-    })
-
-    // Totals
-    const totalCredit = filteredStatements
-        .filter((s) => s.dc === 'Credit')
-        .reduce((acc, curr) => acc + Math.abs(curr.amount), 0)
-
-    const totalDebit = filteredStatements
-        .filter((s) => s.dc === 'Debit')
-        .reduce((acc, curr) => acc + Math.abs(curr.amount), 0)
-
-    const netDifference = totalCredit - totalDebit
-    // Closing balance comes from the most recent entry, whatever order the rows are in
-    const latestEntry = filteredStatements.reduce<(typeof filteredStatements)[number] | null>(
-        (latest, s) =>
-            !latest || new Date(s.date || 0).getTime() >= new Date(latest.date || 0).getTime()
-                ? s
-                : latest,
-        null,
-    )
-    const currentBalance = latestEntry ? latestEntry.balance : 0
-
-    const exportToCSV = () => {
-        const header = 'NO,DATE,EVENT TYPE,AMOUNT,TOTAL,BALANCE,TYPE,D/C,DESCRIPTION'
-        const rows = filteredStatements.map((s, idx) =>
-            [
-                idx + 1,
-                `"${s.date_str || ''}"`,
-                `"${s.event_type}"`,
-                s.amount,
-                s.total,
-                s.balance,
-                `"${s.type}"`,
-                `"${s.dc}"`,
-                `"${(s.description || '').replace(/"/g, '""')}"`,
-            ].join(',')
+    // Matches a full account label ("Mastan777 (mastan247.club)") or a bare username from ?user=
+    const findOption = (sel: string) => {
+        const v = sel.trim().toLowerCase()
+        if (!v) return undefined
+        return (
+            userOptions.find((o) => o.value.toLowerCase() === v) ||
+            userOptions.find((o) => o.username.toLowerCase() === v)
         )
-        const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv' })
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = `Account_Statement_${Date.now()}.csv`
-        a.click()
     }
 
+    // Like the reference (which opens on one site user's statement), pick the first site user by default
+    useEffect(() => {
+        if (!selectedUser && !queryUser && userOptions.length) {
+            setSelectedUser(userOptions[0].value)
+            setUserDraft(userOptions[0].value)
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [userOptions])
+
+    const selectedOption = findOption(selectedUser)
+    const typeMatch = TYPE_FILTERS.find((t) => t.value === selectedType)?.types
+
+    const filteredStatements = useMemo(
+        () =>
+            [...statements]
+                .sort(
+                    (a, b) =>
+                        (b.date ? Date.parse(b.date) : 0) -
+                        (a.date ? Date.parse(a.date) : 0),
+                )
+                .filter((item) => {
+                    if (
+                        typeMatch &&
+                        !typeMatch.includes((item.type || '').toLowerCase())
+                    )
+                        return false
+                    if (selectedUser.trim()) {
+                        const sel = selectedUser.trim().toLowerCase()
+                        const matchesAccount =
+                            (item.site_user || '').toLowerCase() === sel
+                        const matchesUsername =
+                            (item.username || '').toLowerCase() === sel
+                        if (!matchesAccount && !matchesUsername) return false
+                    }
+                    return true
+                }),
+        [statements, typeMatch, selectedUser],
+    )
+
+    const pages = Math.max(1, Math.ceil(filteredStatements.length / PAGE_SIZE))
+    const current = Math.min(page, pages - 1)
+    const pageRows = useMemo(
+        () =>
+            filteredStatements.slice(
+                current * PAGE_SIZE,
+                current * PAGE_SIZE + PAGE_SIZE,
+            ),
+        [filteredStatements, current],
+    )
+
+    const handleSearch = () => {
+        setSelectedUser(userDraft)
+        setSelectedType(typeDraft)
+        setPage(0)
+        fetchStatements()
+    }
+
+    const title = selectedUser.trim()
+        ? `Account statement (${selectedOption ? selectedOption.title : selectedUser.trim()})`
+        : 'Account statement'
+
+    const columns: RpColumn<StatementItem>[] = [
+        {
+            key: 'no',
+            title: 'No',
+            render: (_r, i) => current * PAGE_SIZE + i + 1,
+        },
+        {
+            key: 'date',
+            title: headWithMarks('Date', '.....'),
+            render: (r) =>
+                r.date ? fmtSlashDateTime(r.date) : r.date_str || '-',
+            sortValue: (r) => (r.date ? new Date(r.date).getTime() : null),
+        },
+        {
+            key: 'event',
+            title: headWithMarks('Event type', '.....'),
+            render: (r) => r.event_type || '-',
+            sortValue: (r) => r.event_type || '-',
+        },
+        {
+            key: 'amount',
+            title: headWithMarks('Amount', '----.'),
+            render: (r) => money(r.amount),
+            sortValue: (r) => r.amount,
+        },
+        {
+            key: 'total',
+            title: headWithMarks('Total', '-----'),
+            render: (r) => money(r.total),
+            sortValue: (r) => r.total,
+        },
+        {
+            key: 'balance',
+            title: 'Balance',
+            render: (r) => money(r.balance),
+            sortValue: (r) => r.balance,
+        },
+        {
+            key: 'type',
+            title: 'Type',
+            render: (r) => r.type || '-',
+            sortValue: (r) => r.type,
+        },
+        {
+            key: 'dc',
+            title: 'D/C',
+            render: (r) => r.dc || '-',
+            sortValue: (r) => r.dc,
+        },
+        {
+            key: 'desc',
+            title: `Desc [${stamp}]`,
+            render: (r) => r.description || '',
+            sortValue: (r) => r.description || '',
+            className: 'rp-normal-case',
+        },
+    ]
+
     return (
-        <div className="space-y-4 w-full">
-            {/* Top Sober Ant Design Header */}
-            <div className="panel px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div>
-                    <Breadcrumb
-                        items={[
-                            { title: <Link to="/home">Home</Link> },
-                            { title: 'Ledger Audit' },
-                            { title: 'Account Statement' },
-                        ]}
-                        className="text-xs mb-1"
-                    />
-                    <div className="flex items-center gap-2">
-                        <Title level={4} style={{ margin: 0, fontSize: '18px' }}>
-                            Account Statement ({selectedUser})
-                        </Title>
-                        <Tag color="green">Audit</Tag>
-                    </div>
-                    <Text type="secondary" className="text-xs">
-                        Comprehensive ledger audit trail, market odds settlement, and balance reconciliation.
-                    </Text>
-                </div>
-
-                <Space wrap>
-                    <Button
-                        icon={<DownloadOutlined />}
-                        onClick={exportToCSV}
-                    >
-                        Export CSV
-                    </Button>
-                    <Button
-                        icon={<ReloadOutlined className={loading ? 'animate-spin' : ''} />}
-                        onClick={fetchStatements}
-                    >
-                        Refresh
-                    </Button>
-                </Space>
-            </div>
-
-            {/* KPI Overview Strip */}
-            <Row gutter={[12, 12]}>
-                <Col xs={12} sm={6}>
-                    <Card size="small" className="border border-line">
-                        <Statistic
-                            title={<span className="text-xs uppercase text-ink-3 font-medium">Closing Ledger</span>}
-                            value={currentBalance}
-                            precision={2}
-                            prefix="₹"
-                            valueStyle={{ fontSize: '18px', fontWeight: 600, color: 'var(--ink)' }}
-                        />
-                    </Card>
-                </Col>
-                <Col xs={12} sm={6}>
-                    <Card size="small" className="border border-line">
-                        <Statistic
-                            title={<span className="text-xs uppercase text-ink-3 font-medium">Total Credit</span>}
-                            value={totalCredit}
-                            precision={2}
-                            prefix="₹"
-                            valueStyle={{ fontSize: '18px', fontWeight: 600, color: 'var(--success)' }}
-                        />
-                    </Card>
-                </Col>
-                <Col xs={12} sm={6}>
-                    <Card size="small" className="border border-line">
-                        <Statistic
-                            title={<span className="text-xs uppercase text-ink-3 font-medium">Total Debit</span>}
-                            value={totalDebit}
-                            precision={2}
-                            prefix="₹"
-                            valueStyle={{ fontSize: '18px', fontWeight: 600, color: 'var(--error)' }}
-                        />
-                    </Card>
-                </Col>
-                <Col xs={12} sm={6}>
-                    <Card size="small" className="border border-line">
-                        <Statistic
-                            title={<span className="text-xs uppercase text-ink-3 font-medium">Net Ledger Delta</span>}
-                            value={netDifference}
-                            precision={2}
-                            prefix="₹"
-                            valueStyle={{
-                                fontSize: '18px',
-                                fontWeight: 600,
-                                color: netDifference >= 0 ? 'var(--success)' : 'var(--error)',
-                            }}
-                        />
-                    </Card>
-                </Col>
-            </Row>
-
-            {/* Filter Card */}
-            <Card size="small" className="border border-line">
-                <div className="flex flex-wrap items-end gap-3">
-                    <div className="w-64">
-                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                            Account / User
-                        </label>
-                        <Select
-                            value={selectedUser}
-                            onChange={(val) => setSelectedUser(val)}
-                            className="w-full"
-                            options={[
-                                { label: 'All Accounts', value: 'All' },
-                                ...accountOptions.map((a) => ({ label: a, value: a })),
-                            ]}
-                        />
-                    </div>
-
-                    <div className="w-56">
-                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                            Transaction Type
-                        </label>
-                        <Select
-                            value={selectedType || 'All'}
-                            onChange={(val) => setSelectedType(val)}
-                            className="w-full"
-                            options={[
-                                { label: 'All Types', value: 'All' },
-                                ...typeOptions.map((t) => ({ label: t, value: t })),
-                            ]}
-                        />
-                    </div>
-
-                    <Button
-                        type="primary"
-                        icon={<ReloadOutlined className={loading ? 'animate-spin' : ''} />}
-                        onClick={fetchStatements}
-                    >
-                        Filter
-                    </Button>
-                </div>
-            </Card>
-
-            {/* Statement Table */}
-            <Card size="small" bodyStyle={{ padding: 0 }} className="border border-line overflow-hidden">
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs border-collapse">
-                        <thead className="bg-surface-2 text-[11px] font-bold text-ink-2 uppercase tracking-wider border-b border-line">
-                            <tr>
-                                <th className="py-2.5 px-3">NO</th>
-                                <th className="py-2.5 px-3">DATE</th>
-                                <th className="py-2.5 px-3">USER / ACCOUNT</th>
-                                <th className="py-2.5 px-3">EVENT TYPE</th>
-                                <th className="py-2.5 px-3 text-right">AMOUNT</th>
-                                <th className="py-2.5 px-3 text-right">TOTAL</th>
-                                <th className="py-2.5 px-3 text-right">BALANCE</th>
-                                <th className="py-2.5 px-3 text-center">TYPE</th>
-                                <th className="py-2.5 px-3 text-center">D / C</th>
-                                <th className="py-2.5 px-3">DESCRIPTION</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-line">
-                            {loading ? (
-                                <tr>
-                                    <td colSpan={10} className="py-10 text-center text-ink-3 font-medium">
-                                        Loading ledger statements...
-                                    </td>
-                                </tr>
-                            ) : filteredStatements.length === 0 ? (
-                                <tr>
-                                    <td colSpan={10} className="py-10 text-center text-ink-3 font-medium">
-                                        No Data Available In Table
-                                    </td>
-                                </tr>
-                            ) : (
-                                filteredStatements.map((item, idx) => (
-                                    <tr
-                                        key={item.id}
-                                        onClick={() => setSelectedDetail(item)}
-                                        className="hover:bg-surface-hover transition-colors cursor-pointer"
-                                    >
-                                        <td className="py-2.5 px-3 font-semibold text-ink-3">{idx + 1}</td>
-                                        <td className="py-2.5 px-3 text-[11px] text-ink-3 whitespace-nowrap">{item.date_str}</td>
-                                        <td className="py-2.5 px-3 font-medium text-ink-2">
-                                            {item.site_user}
-                                        </td>
-                                        <td className="py-2.5 px-3 font-bold text-ink">
-                                            {item.event_type}
-                                        </td>
-                                        <td className="py-2.5 px-3 text-right font-mono font-bold">
-                                            <span className={item.amount > 0 ? 'text-success' : item.amount < 0 ? 'text-error' : 'text-ink-3'}>
-                                                {item.amount > 0 ? '+' : ''}
-                                                {item.amount.toFixed(2)}
-                                            </span>
-                                        </td>
-                                        <td className="py-2.5 px-3 text-right font-mono text-ink-2">
-                                            {item.total.toFixed(2)}
-                                        </td>
-                                        <td className="py-2.5 px-3 text-right font-mono font-bold text-ink">
-                                            {item.balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                                        </td>
-                                        <td className="py-2.5 px-3 text-center">
-                                            <Tag>{item.type}</Tag>
-                                        </td>
-                                        <td className="py-2.5 px-3 text-center">
-                                            <Tag color={item.dc === 'Credit' ? 'success' : 'error'}>
-                                                {item.dc}
-                                            </Tag>
-                                        </td>
-                                        <td className="py-2.5 px-3 text-[11px] text-ink-2">
-                                            <div className="truncate max-w-[450px]" title={item.description}>
-                                                {item.description}
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-
-                <div className="px-4 py-2.5 bg-surface-2 border-t border-line flex items-center justify-between text-xs text-ink-3">
-                    <span>Showing <strong>1</strong> to <strong>{filteredStatements.length}</strong> of <strong>{statements.length}</strong> ledger records</span>
-                    <span className="font-medium text-ink-3">Rolex Financial Settlement Ledger</span>
-                </div>
-            </Card>
-
-            {/* Entry Detail Dialog */}
-            <Modal
-                title={
-                    <div className="flex items-center gap-2">
-                        <MdReceiptLong className="text-primary text-lg" />
-                        <span>Ledger Entry Audit</span>
-                    </div>
-                }
-                open={Boolean(selectedDetail)}
-                onCancel={() => setSelectedDetail(null)}
-                footer={[
-                    <Button key="close" type="primary" onClick={() => setSelectedDetail(null)}>
-                        Close
-                    </Button>,
-                ]}
+        <RpPage title={title} crumbs={[{ label: 'Account statement' }]}>
+            <RpFilterCard
+                className="rp-filter-statement"
+                onSubmit={handleSearch}
             >
-                {selectedDetail && (
-                    <div className="space-y-3 pt-2 text-xs">
-                        <div className="flex justify-between items-center pb-2 border-b border-line">
-                            <span className="text-ink-3">Transaction Classification</span>
-                            <Tag color={selectedDetail.dc === 'Credit' ? 'success' : 'error'}>
-                                {selectedDetail.dc}
-                            </Tag>
-                        </div>
+                <RpField label="Site Users" col="md-2">
+                    <select
+                        className="rp-input"
+                        value={findOption(userDraft)?.value ?? ''}
+                        onChange={(e) => setUserDraft(e.target.value)}
+                    >
+                        <option value="">Select Site User</option>
+                        {userOptions.map((o) => (
+                            <option key={o.value} value={o.value}>
+                                {o.label}
+                            </option>
+                        ))}
+                    </select>
+                </RpField>
+                <RpField label="Type" col="md-2">
+                    <select
+                        className="rp-input"
+                        value={typeDraft}
+                        onChange={(e) => setTypeDraft(e.target.value)}
+                    >
+                        <option value="">Select type</option>
+                        {TYPE_FILTERS.map((t) => (
+                            <option key={t.value} value={t.value}>
+                                {t.label}
+                            </option>
+                        ))}
+                    </select>
+                </RpField>
+                <RpFilterButton>Search</RpFilterButton>
+            </RpFilterCard>
 
-                        <div className="bg-surface-2 p-3 rounded border border-line text-xs space-y-1.5 font-mono">
-                            <div className="flex justify-between">
-                                <span className="text-ink-3 font-sans">Timestamp:</span>
-                                <span>{selectedDetail.date_str}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-ink-3 font-sans">Account:</span>
-                                <span>{selectedDetail.site_user}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-ink-3 font-sans">Event Category:</span>
-                                <span>{selectedDetail.event_type}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-ink-3 font-sans">Transaction Type:</span>
-                                <span>{selectedDetail.type}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-ink-3 font-sans">Ledger Amount:</span>
-                                <span className={selectedDetail.amount >= 0 ? 'text-success' : 'text-error'}>
-                                    ₹{selectedDetail.amount.toFixed(2)}
-                                </span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-ink-3 font-sans">Updated Balance:</span>
-                                <span className="font-bold text-ink">
-                                    ₹{selectedDetail.balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                                </span>
-                            </div>
-                        </div>
-
-                        <div>
-                            <div className="text-xs font-semibold text-ink-3 uppercase tracking-wider mb-1">
-                                Market / Bet Slip Description:
-                            </div>
-                            <div className="p-2.5 bg-surface-2 border border-line rounded text-xs text-ink-2">
-                                {selectedDetail.description}
-                            </div>
-                        </div>
-                    </div>
-                )}
-            </Modal>
-        </div>
+            <RpTable<StatementItem>
+                columns={columns}
+                rows={pageRows}
+                loading={loading}
+                dt={false}
+                className="rp-statement"
+                rowKey={(r) => r.id}
+                footer={
+                    <>
+                        {current > 0 ? (
+                            <button
+                                type="button"
+                                className="rp-btn rp-btn-primary"
+                                aria-label="Previous page"
+                                onClick={() => setPage(current - 1)}
+                            >
+                                «
+                            </button>
+                        ) : null}
+                        {current < pages - 1 ? (
+                            <button
+                                type="button"
+                                className="rp-btn rp-btn-primary"
+                                aria-label="Next page"
+                                onClick={() => setPage(current + 1)}
+                            >
+                                »
+                            </button>
+                        ) : null}
+                    </>
+                }
+            />
+        </RpPage>
     )
 }
 

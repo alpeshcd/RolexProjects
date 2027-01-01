@@ -1,1256 +1,1133 @@
-import { useState, useEffect, useRef } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
-import {
-    Card,
-    Tabs,
-    Button,
-    Input,
-    Select,
-    Tag,
-    Modal,
-    Space,
-    Breadcrumb,
-    Typography,
-    Divider,
-    message,
-} from 'antd'
-import {
-    ReloadOutlined,
-    PlusOutlined,
-    CheckOutlined,
-    CloseOutlined,
-    DeleteOutlined,
-    SearchOutlined,
-    FileTextOutlined,
-    EyeOutlined,
-} from '@ant-design/icons'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import toast from '@/components/ui/toast'
 import Notification from '@/components/ui/Notification'
 import {
     apiGetDeposits,
-    apiCreateDeposit,
     apiApproveDeposit,
     apiRejectDeposit,
     apiGetUTRs,
     apiCreateUTR,
     apiRemoveUTR,
 } from '@/services/DepositsService'
-import { apiGetActiveAccounts, apiGetAccounts } from '@/services/BankAccountsService'
-import ManualTransactionModal from '../components/ManualTransactionModal'
+import {
+    apiGetActiveAccounts,
+    apiGetAccounts,
+} from '@/services/BankAccountsService'
+import {
+    RpPage,
+    RpFilterCard,
+    RpField,
+    RpFilterButton,
+    RpFormCard,
+    RpFormField,
+    RpFormGroup,
+    RpTable,
+    RpStatusBadge,
+    RpViewButton,
+    RpModal,
+    fmtDateTime,
+} from '@/components/rolexpanel'
+import type { RpColumn } from '@/components/rolexpanel'
+import type { ReactNode } from 'react'
 import type { Deposit, UTREntry } from '@/@types/deposit'
 import type { BankAccount } from '@/@types/account'
-import {
-    HiSearch,
-    HiRefresh,
-    HiCheck,
-    HiX,
-    HiTrash,
-    HiOutlineDocumentText,
-    HiCreditCard,
-    HiCash,
-    HiOutlinePhotograph,
-    HiOutlineClock,
-    HiCheckCircle,
-    HiXCircle,
-    HiLightningBolt,
-    HiFilter,
-} from 'react-icons/hi'
-import { MdAccountBalance, MdCheckCircle, MdCancel, MdReceiptLong } from 'react-icons/md'
 
-type TabType = 'pending' | 'history' | 'utr-entry' | 'utr-pending' | 'utr-removed'
+/* ---------- routing ---------- */
 
-// Each tab has its own URL so the sidebar highlights the matching menu item
-const TAB_PATHS: Record<TabType, string> = {
-    pending: '/deposit',
-    history: '/deposits/history',
-    'utr-entry': '/deposits/utr-entry',
-    'utr-pending': '/deposits/utr-pending',
-    'utr-removed': '/deposits/utr-entry/removed-list',
+type Screen = 'list' | 'history' | 'utr-entry' | 'utr-pending' | 'utr-removed'
+
+const UTR_PENDING_PATH = '/deposits/utr-entry/list'
+
+const screenFor = (pathname: string): Screen => {
+    const path = pathname.toLowerCase().replace(/\/+$/, '')
+    // Most specific first: the UTR lists live under /deposits/utr-entry/...
+    if (path.includes('removed')) return 'utr-removed'
+    if (path.includes('history')) return 'history'
+    if (path.endsWith('/utr-entry/list') || path.includes('utr-pending'))
+        return 'utr-pending'
+    if (path.includes('utr-entry')) return 'utr-entry'
+    return 'list'
 }
 
-const { Title, Text } = Typography
+/* ---------- helpers ---------- */
 
-const DepositView = () => {
-    const location = useLocation()
-    const navigate = useNavigate()
+const notify = (
+    type: 'success' | 'warning' | 'danger',
+    title: string,
+    body: ReactNode,
+) =>
+    toast.push(
+        <Notification type={type} title={title}>
+            {body}
+        </Notification>,
+    )
 
-    // Determine initial active tab based on route pathname
-    const getInitialTab = (): TabType => {
-        const path = location.pathname.toLowerCase()
-        // Most specific first: /deposits/utr-entry/removed-list also contains "utr-entry"
-        if (path.includes('removed')) return 'utr-removed'
-        if (path.includes('history')) return 'history'
-        if (path.includes('utr-pending')) return 'utr-pending'
-        if (path.includes('utr-entry')) return 'utr-entry'
-        return 'pending'
-    }
+const errorDetail = (err: unknown, fallback: string) => {
+    const detail = (err as { response?: { data?: { detail?: unknown } } })
+        ?.response?.data?.detail
+    return typeof detail === 'string' && detail ? detail : fallback
+}
 
-    const [activeTab, setActiveTab] = useState<TabType>(getInitialTab())
+const dash = (v?: string | number | null) =>
+    v === undefined || v === null || v === '' ? '-' : String(v)
 
-    // Re-sync the tab with the URL, including sidebar clicks on the route we're already on
-    useEffect(() => {
-        setActiveTab(getInitialTab())
-    }, [location.pathname, location.key])
+const when = (iso?: string, fallback?: string) =>
+    iso ? fmtDateTime(iso) : fallback || '-'
 
-    // Deposits state
-    const [deposits, setDeposits] = useState<Deposit[]>([])
-    const [loadingDeposits, setLoadingDeposits] = useState<boolean>(true)
+const depositAmount = (n?: number | null) =>
+    n === undefined || n === null ? '-' : String(n)
 
-    // Active Bank/UPI Accounts for dropdown
-    const [accounts, setAccounts] = useState<BankAccount[]>([])
-    // All accounts (incl. inactive) for the Account filter, so older deposits stay filterable
-    const [filterAccounts, setFilterAccounts] = useState<BankAccount[]>([])
+const utrAmount = (n?: number | null) =>
+    n === undefined || n === null ? '-' : Number(n).toFixed(2)
 
-    // Only the latest request may update a list, so fast tab switches can't show stale rows
-    const depositsRequestId = useRef(0)
-    const utrsRequestId = useRef(0)
+/** The account name sent with a UTR entry (same format as before). */
+const accountValue = (a: BankAccount) => `${a.name} : ${a.account_number}`
 
-    // Quick UTR Box state (Screenshot 1 top row)
-    const [quickUtr, setQuickUtr] = useState<string>('')
-    const [quickAccount, setQuickAccount] = useState<string>('')
-    const [quickAmount, setQuickAmount] = useState<string>('')
-    const [isSubmittingQuick, setIsSubmittingQuick] = useState<boolean>(false)
+const isPending = (status?: string) =>
+    (status || '').toLowerCase() === 'pending'
 
-    const queryUser = new URLSearchParams(location.search).get('user') || new URLSearchParams(location.search).get('username') || ''
+/** Row numbers that stay with their row when a column is sorted (DataTables style). */
+const useRowNo = <T,>(rows: T[]) => {
+    const order = useMemo(() => new Map(rows.map((r, i) => [r, i + 1])), [rows])
+    return (row: T) => order.get(row) ?? 0
+}
 
-    // Filter state for Pending Deposits (Screenshot 1 row 2)
-    const [pendingUtrFilter, setPendingUtrFilter] = useState<string>('')
-    const [pendingUserFilter, setPendingUserFilter] = useState<string>(queryUser)
-    const [pendingAccountFilter, setPendingAccountFilter] = useState<string>('')
-    const [pendingStatusFilter, setPendingStatusFilter] = useState<string>('Pending')
-    const [pendingTypeFilter, setPendingTypeFilter] = useState<string>('Client')
+/** Deposit rows; only the latest request may update them. */
+const useDepositRows = () => {
+    const [rows, setRows] = useState<Deposit[]>([])
+    const [loading, setLoading] = useState(true)
+    const requestId = useRef(0)
 
-    // Filter state for Deposit History (Screenshot 2)
-    const [histDomainFilter, setHistDomainFilter] = useState<string>('')
-    const [histStatusFilter, setHistStatusFilter] = useState<string>('')
-    const [histTypeFilter, setHistTypeFilter] = useState<string>('')
-    const [histUserFilter, setHistUserFilter] = useState<string>(queryUser)
-    const [histUtrFilter, setHistUtrFilter] = useState<string>('')
-    const [histStartDate, setHistStartDate] = useState<string>('')
-    const [histEndDate, setHistEndDate] = useState<string>('')
+    useEffect(
+        () => () => {
+            requestId.current++
+        },
+        [],
+    )
 
-    // UTR Entries State (Screenshots 3, 4, 5)
-    const [utrs, setUtrs] = useState<UTREntry[]>([])
-    const [loadingUtrs, setLoadingUtrs] = useState<boolean>(false)
-    const [newUtrNumber, setNewUtrNumber] = useState<string>('')
-    const [newUtrAccount, setNewUtrAccount] = useState<string>('')
-    const [newUtrAmount, setNewUtrAmount] = useState<string>('')
-    const [isSubmittingUtr, setIsSubmittingUtr] = useState<boolean>(false)
-
-    // Removed UTR filter (Screenshot 5)
-    const [removedUtrSearch, setRemovedUtrSearch] = useState<string>('')
-
-    const [isManualOpen, setIsManualOpen] = useState<boolean>(false)
-
-    // Proof Modal State
-    const [selectedProofDeposit, setSelectedProofDeposit] = useState<Deposit | null>(null)
-
-    // Load active bank accounts for select boxes
-    useEffect(() => {
-        const loadAccounts = async () => {
-            try {
-                const accs = await apiGetActiveAccounts()
-                setAccounts(accs)
-                if (accs.length > 0) {
-                    setQuickAccount(accs[0].name + ' : ' + accs[0].account_number)
-                    setNewUtrAccount(accs[0].name + ' : ' + accs[0].account_number)
-                }
-            } catch (e) {
-                // Ignore
-            }
-            try {
-                setFilterAccounts(await apiGetAccounts())
-            } catch {
-                // Filter falls back to "All Accounts" only
-            }
+    const fetchRows = useCallback(async (params: Record<string, unknown>) => {
+        const id = ++requestId.current
+        setLoading(true)
+        try {
+            const data = await apiGetDeposits(params)
+            if (id === requestId.current) setRows(data)
+        } catch {
+            if (id === requestId.current)
+                notify('danger', 'Error', 'Failed to fetch deposits')
+        } finally {
+            if (id === requestId.current) setLoading(false)
         }
-        loadAccounts()
     }, [])
 
-    // Load deposits based on active tab
-    const fetchDepositsList = async (statusParam?: string) => {
-        const requestId = ++depositsRequestId.current
-        setLoadingDeposits(true)
-        try {
-            const isPending = activeTab === 'pending'
-            const data = await apiGetDeposits({
-                status: statusParam,
-                username: (isPending ? pendingUserFilter : histUserFilter).trim() || undefined,
-                utr_number: (isPending ? pendingUtrFilter : histUtrFilter).trim() || undefined,
-                domain: !isPending ? histDomainFilter || undefined : undefined,
-                type: isPending ? (pendingTypeFilter !== 'All' ? pendingTypeFilter : undefined) : histTypeFilter || undefined,
-                account_id: isPending && pendingAccountFilter ? Number(pendingAccountFilter) : undefined,
-                start_date: !isPending ? histStartDate || undefined : undefined,
-                end_date: !isPending ? histEndDate || undefined : undefined,
-            })
-            if (requestId !== depositsRequestId.current) return
-            setDeposits(data)
-        } catch (err) {
-            if (requestId !== depositsRequestId.current) return
-            toast.push(
-                <Notification type="danger" title="Error">
-                    Failed to fetch deposits
-                </Notification>
-            )
-        } finally {
-            if (requestId === depositsRequestId.current) setLoadingDeposits(false)
+    return { rows, setRows, loading, fetchRows }
+}
+
+/** UTR entries with one status; only the latest request may update them. */
+const useUtrRows = (status: 'PENDING' | 'REMOVED') => {
+    const [rows, setRows] = useState<UTREntry[]>([])
+    const [loading, setLoading] = useState(true)
+    const requestId = useRef(0)
+
+    useEffect(
+        () => () => {
+            requestId.current++
+        },
+        [],
+    )
+
+    const fetchRows = useCallback(
+        async (search?: string) => {
+            const id = ++requestId.current
+            setRows([])
+            setLoading(true)
+            try {
+                const data = await apiGetUTRs({
+                    status,
+                    utr_number: search || undefined,
+                })
+                if (id === requestId.current) setRows(data)
+            } catch {
+                if (id === requestId.current)
+                    notify('danger', 'Error', 'Failed to load UTR list')
+            } finally {
+                if (id === requestId.current) setLoading(false)
+            }
+        },
+        [status],
+    )
+
+    return { rows, setRows, loading, fetchRows }
+}
+
+/* ---------- proof dialog ---------- */
+
+const ProofModal = ({
+    deposit,
+    onClose,
+}: {
+    deposit: Deposit | null
+    onClose: () => void
+}) => (
+    <RpModal
+        open={!!deposit}
+        title="Deposit Payment Proof"
+        width={480}
+        footer={
+            <button
+                type="button"
+                className="rp-btn rp-btn-primary"
+                onClick={onClose}
+            >
+                Close
+            </button>
         }
+        onClose={onClose}
+    >
+        {deposit ? (
+            <div style={{ textAlign: 'center' }}>
+                {deposit.proof_image_url ? (
+                    <a
+                        href={deposit.proof_image_url}
+                        target="_blank"
+                        rel="noreferrer"
+                    >
+                        <img
+                            src={deposit.proof_image_url}
+                            alt="Payment proof"
+                            style={{
+                                display: 'block',
+                                maxWidth: '100%',
+                                maxHeight: '65vh',
+                                margin: '0 auto',
+                            }}
+                        />
+                    </a>
+                ) : null}
+                <div style={{ marginTop: 10, fontSize: 14, color: '#212529' }}>
+                    #{deposit.deposit_id} · {deposit.username} · ₹
+                    {Number(deposit.amount).toLocaleString('en-IN')} · UTR{' '}
+                    {deposit.utr_number || '-'}
+                </div>
+            </div>
+        ) : null}
+    </RpModal>
+)
+
+/* ---------- Deposit list ---------- */
+
+const DepositListScreen = ({
+    accounts,
+    filterAccounts,
+}: {
+    accounts: BankAccount[]
+    filterAccounts: BankAccount[]
+}) => {
+    const location = useLocation()
+    const query = new URLSearchParams(location.search)
+    const queryUser = query.get('user') || query.get('username') || ''
+
+    // quick UTR entry (first card)
+    const [quickUtr, setQuickUtr] = useState('')
+    const [quickAccount, setQuickAccount] = useState('')
+    const [quickAmount, setQuickAmount] = useState('')
+    const [submittingQuick, setSubmittingQuick] = useState(false)
+
+    // filters (second card)
+    const [utrFilter, setUtrFilter] = useState('')
+    const [userFilter, setUserFilter] = useState(queryUser)
+    const [accountFilter, setAccountFilter] = useState('')
+    const [statusFilter, setStatusFilter] = useState('Pending')
+    const [typeFilter, setTypeFilter] = useState('Client')
+
+    const { rows, setRows, loading, fetchRows } = useDepositRows()
+    const [busyId, setBusyId] = useState<number | null>(null)
+    const [proof, setProof] = useState<Deposit | null>(null)
+    // the status the rows on screen were loaded with
+    const loadedStatus = useRef('Pending')
+    const rowNo = useRowNo(rows)
+
+    const load = () => {
+        loadedStatus.current = statusFilter
+        fetchRows({
+            status: statusFilter !== 'All' ? statusFilter : undefined,
+            username: userFilter.trim() || undefined,
+            utr_number: utrFilter.trim() || undefined,
+            type: typeFilter !== 'All' ? typeFilter : undefined,
+            account_id: accountFilter ? Number(accountFilter) : undefined,
+        })
     }
 
-    // Load UTRs
-    const fetchUtrsList = async (status: string, search?: string) => {
-        const requestId = ++utrsRequestId.current
-        setUtrs([])
-        setLoadingUtrs(true)
-        try {
-            const data = await apiGetUTRs({
-                status: status,
-                utr_number: search || undefined,
-            })
-            if (requestId !== utrsRequestId.current) return
-            setUtrs(data)
-        } catch (err) {
-            if (requestId !== utrsRequestId.current) return
-            toast.push(
-                <Notification type="danger" title="Error">
-                    Failed to load UTR list
-                </Notification>
-            )
-        } finally {
-            if (requestId === utrsRequestId.current) setLoadingUtrs(false)
-        }
-    }
-
-    // Reload the current tab with the filters currently selected on it
-    const reloadCurrentTab = () => {
-        if (activeTab === 'pending') {
-            fetchDepositsList(pendingStatusFilter !== 'All' ? pendingStatusFilter : undefined)
-        } else if (activeTab === 'history') {
-            fetchDepositsList(histStatusFilter || undefined)
-        } else if (activeTab === 'utr-pending') {
-            fetchUtrsList('PENDING')
-        } else if (activeTab === 'utr-removed') {
-            fetchUtrsList('REMOVED', removedUtrSearch)
-        }
-    }
-
-    // Effect on tab change
     useEffect(() => {
-        reloadCurrentTab()
-    }, [activeTab])
+        load()
+    }, [])
 
-    // Quick UTR Submit (Screenshot 1 top row)
-    const handleQuickSubmit = async (e: React.FormEvent) => {
-        e.preventDefault()
+    const submitQuick = async () => {
         if (!quickUtr.trim() || !quickAmount.trim()) {
-            toast.push(
-                <Notification type="warning" title="Required Fields">
-                    UTR Number and Amount are required.
-                </Notification>
+            notify(
+                'warning',
+                'Required Fields',
+                'UTR Number and Amount are required.',
             )
             return
         }
-
-        setIsSubmittingQuick(true)
+        if (!quickAccount && accounts.length > 0) {
+            notify('warning', 'Required Fields', 'Please select an account.')
+            return
+        }
+        setSubmittingQuick(true)
         try {
             await apiCreateUTR({
                 utr_number: quickUtr.trim(),
                 account_name: quickAccount || 'Default Gateway',
                 amount: parseFloat(quickAmount) || 0,
             })
-
-            toast.push(
-                <Notification type="success" title="UTR Verified & Logged">
-                    UTR <strong>{quickUtr.trim()}</strong> for ₹{quickAmount} recorded successfully!
-                </Notification>
+            notify(
+                'success',
+                'UTR Verified & Logged',
+                <>
+                    UTR <strong>{quickUtr.trim()}</strong> for ₹{quickAmount}{' '}
+                    recorded successfully!
+                </>,
             )
-
             setQuickUtr('')
             setQuickAmount('')
-            reloadCurrentTab()
-        } catch (err: any) {
-            toast.push(
-                <Notification type="danger" title="Submission Failed">
-                    {err?.response?.data?.detail || 'Failed to submit UTR'}
-                </Notification>
+            load()
+        } catch (err) {
+            notify(
+                'danger',
+                'Submission Failed',
+                errorDetail(err, 'Failed to submit UTR'),
             )
         } finally {
-            setIsSubmittingQuick(false)
+            setSubmittingQuick(false)
         }
     }
 
-    // Approve Deposit
-    const handleApprove = async (dep: Deposit) => {
+    // After approve/reject a row leaves a Pending-only list; otherwise it is updated in place
+    const applyResult = (dep: Deposit, updated: Deposit) =>
+        setRows((prev) =>
+            loadedStatus.current === 'Pending'
+                ? prev.filter((d) => d.id !== dep.id)
+                : prev.map((d) => (d.id === dep.id ? updated : d)),
+        )
+
+    const approve = async (dep: Deposit) => {
+        setBusyId(dep.id)
         try {
             const updated = await apiApproveDeposit(dep.id)
-            setDeposits((prev) => prev.map((d) => (d.id === dep.id ? updated : d)))
-            toast.push(
-                <Notification type="success" title="Deposit Approved">
-                    ₹{dep.amount.toLocaleString()} credited to <strong>{dep.username}</strong>!
-                </Notification>
+            applyResult(dep, updated)
+            notify(
+                'success',
+                'Deposit Approved',
+                <>
+                    ₹{dep.amount.toLocaleString()} credited to{' '}
+                    <strong>{dep.username}</strong>!
+                </>,
             )
-            // If the pending tab is showing only Pending deposits, remove it from view
-            if (activeTab === 'pending' && pendingStatusFilter === 'Pending') {
-                setDeposits((prev) => prev.filter((d) => d.id !== dep.id))
-            }
-        } catch (err) {
-            toast.push(
-                <Notification type="danger" title="Approval Failed">
-                    Could not approve deposit.
-                </Notification>
-            )
+        } catch {
+            notify('danger', 'Approval Failed', 'Could not approve deposit.')
+        } finally {
+            setBusyId(null)
         }
     }
 
-    // Reject Deposit
-    const handleReject = async (dep: Deposit) => {
+    const reject = async (dep: Deposit) => {
+        setBusyId(dep.id)
         try {
             const updated = await apiRejectDeposit(dep.id)
-            setDeposits((prev) => prev.map((d) => (d.id === dep.id ? updated : d)))
-            toast.push(
-                <Notification type="warning" title="Deposit Rejected">
-                    Deposit #{dep.deposit_id} of ₹{dep.amount.toLocaleString()} marked Rejected.
-                </Notification>
+            applyResult(dep, updated)
+            notify(
+                'warning',
+                'Deposit Rejected',
+                `Deposit #${dep.deposit_id} of ₹${dep.amount.toLocaleString()} marked Rejected.`,
             )
-            if (activeTab === 'pending' && pendingStatusFilter === 'Pending') {
-                setDeposits((prev) => prev.filter((d) => d.id !== dep.id))
-            }
-        } catch (err) {
-            toast.push(
-                <Notification type="danger" title="Rejection Failed">
-                    Could not reject deposit.
-                </Notification>
-            )
+        } catch {
+            notify('danger', 'Rejection Failed', 'Could not reject deposit.')
+        } finally {
+            setBusyId(null)
         }
     }
 
-    // Submit UTR Entry Form (Screenshot 3)
-    const handleUtrEntrySubmit = async (e: React.FormEvent) => {
-        e.preventDefault()
-        if (!newUtrNumber.trim() || !newUtrAmount.trim()) {
-            toast.push(
-                <Notification type="warning" title="Required Fields">
-                    UTR Number and Amount are required
-                </Notification>
+    const columns: RpColumn<Deposit>[] = [
+        {
+            key: 'no',
+            title: 'No',
+            render: (r) => rowNo(r),
+            sortValue: (r) => rowNo(r),
+        },
+        {
+            key: 'id',
+            title: 'ID',
+            render: (r) => dash(r.deposit_id),
+            sortValue: (r) => r.deposit_id,
+        },
+        {
+            key: 'site',
+            title: 'Site',
+            render: (r) => dash(r.site),
+            sortValue: (r) => r.site,
+        },
+        {
+            key: 'username',
+            title: 'Username',
+            render: (r) => dash(r.username),
+            sortValue: (r) => r.username,
+        },
+        {
+            key: 'account',
+            title: 'Account',
+            className: 'rp-normal-case',
+            render: (r) => dash(r.account_name),
+            sortValue: (r) => r.account_name,
+        },
+        {
+            key: 'amount',
+            title: 'Amount',
+            render: (r) => depositAmount(r.amount),
+            sortValue: (r) => r.amount,
+        },
+        {
+            key: 'utr',
+            title: 'UTR Number',
+            className: 'rp-normal-case',
+            render: (r) => dash(r.utr_number),
+            sortValue: (r) => r.utr_number,
+        },
+        {
+            key: 'type',
+            title: 'Type',
+            render: (r) => dash(r.type),
+            sortValue: (r) => r.type,
+        },
+        {
+            key: 'status',
+            title: 'Status',
+            render: (r) => <RpStatusBadge status={r.status} />,
+            sortValue: (r) => r.status,
+        },
+        {
+            key: 'action',
+            title: 'Action',
+            render: (r) => (
+                <>
+                    {isPending(r.status) ? (
+                        <>
+                            <button
+                                type="button"
+                                className="rp-btn rp-btn-sm rp-btn-success"
+                                disabled={busyId === r.id}
+                                onClick={() => approve(r)}
+                            >
+                                Approve
+                            </button>
+                            <button
+                                type="button"
+                                className="rp-btn rp-btn-sm rp-btn-danger"
+                                disabled={busyId === r.id}
+                                onClick={() => reject(r)}
+                            >
+                                Reject
+                            </button>
+                        </>
+                    ) : null}
+                    {r.proof_image_url ? (
+                        <RpViewButton onClick={() => setProof(r)}>
+                            Proof
+                        </RpViewButton>
+                    ) : null}
+                </>
+            ),
+        },
+        {
+            key: 'date',
+            title: 'Date',
+            render: (r) => when(r.date, r.date_str),
+            sortValue: (r) => r.date,
+        },
+        {
+            key: 'approved',
+            title: 'Approved at',
+            render: (r) => when(r.approved_at, r.approved_at_str),
+            sortValue: (r) => r.approved_at,
+        },
+        {
+            key: 'rejected',
+            title: 'Rejected at',
+            render: (r) => when(r.rejected_at, r.rejected_at_str),
+            sortValue: (r) => r.rejected_at,
+        },
+    ]
+
+    return (
+        <RpPage title="Deposit" crumbs={[{ label: 'List' }]}>
+            <RpFilterCard bare onSubmit={submitQuick}>
+                <RpField label="UTR Number" col="md-3">
+                    <input
+                        className="rp-input"
+                        type="text"
+                        value={quickUtr}
+                        onChange={(e) => setQuickUtr(e.target.value)}
+                    />
+                </RpField>
+                <RpField label="Account" col="md-3">
+                    <select
+                        className="rp-input"
+                        value={quickAccount}
+                        onChange={(e) => setQuickAccount(e.target.value)}
+                    >
+                        <option value="">Select account</option>
+                        {accounts.map((a) => (
+                            <option key={a.id} value={accountValue(a)}>
+                                {`${a.name} : ${a.account_number}()`}
+                            </option>
+                        ))}
+                    </select>
+                </RpField>
+                <RpField label="Amount" col="md-3">
+                    <input
+                        className="rp-input"
+                        type="number"
+                        value={quickAmount}
+                        onChange={(e) => setQuickAmount(e.target.value)}
+                    />
+                </RpField>
+                <RpFilterButton disabled={submittingQuick}>
+                    Submit
+                </RpFilterButton>
+            </RpFilterCard>
+
+            <RpFilterCard bare onSubmit={load}>
+                <RpField label="UTR Number" col="md-3">
+                    <input
+                        className="rp-input"
+                        type="text"
+                        value={utrFilter}
+                        onChange={(e) => setUtrFilter(e.target.value)}
+                    />
+                </RpField>
+                <RpField label="Username" col="md-2">
+                    <input
+                        className="rp-input"
+                        type="text"
+                        value={userFilter}
+                        onChange={(e) => setUserFilter(e.target.value)}
+                    />
+                </RpField>
+                <RpField label="Account" col="md-3">
+                    <select
+                        className="rp-input rp-select2"
+                        value={accountFilter}
+                        onChange={(e) => setAccountFilter(e.target.value)}
+                    >
+                        <option value="">Select account</option>
+                        {filterAccounts.map((a) => (
+                            <option key={a.id} value={String(a.id)}>
+                                {`${a.name} : ${a.account_number}()`}
+                            </option>
+                        ))}
+                    </select>
+                </RpField>
+                <RpField label="Status" col="md-2">
+                    <select
+                        className="rp-input"
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                    >
+                        <option value="All">All</option>
+                        <option value="Pending">Pending</option>
+                        <option value="Approved">Approved</option>
+                        <option value="Rejected">Rejected</option>
+                        <option value="Processing">Processing</option>
+                    </select>
+                </RpField>
+                <RpField label="Type" col="md-2">
+                    <select
+                        className="rp-input"
+                        value={typeFilter}
+                        onChange={(e) => setTypeFilter(e.target.value)}
+                    >
+                        <option value="Client">Client</option>
+                        <option value="Manual">Manual</option>
+                        <option value="Cash adjustment">Cash adjustment</option>
+                        <option value="UTR Pending">UTR Pending</option>
+                    </select>
+                </RpField>
+                <RpFilterButton>Refresh</RpFilterButton>
+            </RpFilterCard>
+
+            <RpTable
+                columns={columns}
+                rows={rows}
+                loading={loading}
+                rowKey={(r) => r.id}
+            />
+
+            <ProofModal deposit={proof} onClose={() => setProof(null)} />
+        </RpPage>
+    )
+}
+
+/* ---------- Deposit history ---------- */
+
+const DOMAINS = [
+    'mastan99.com',
+    'mastan365.com',
+    'mastanreddy.com',
+    'mastan247.com',
+]
+
+const DepositHistoryScreen = () => {
+    const location = useLocation()
+    const query = new URLSearchParams(location.search)
+
+    const [domain, setDomain] = useState('')
+    const [status, setStatus] = useState('')
+    const [type, setType] = useState('')
+    const [username, setUsername] = useState(
+        query.get('username') || query.get('user') || '',
+    )
+    const [utr, setUtr] = useState('')
+    const [startDate, setStartDate] = useState('')
+    const [endDate, setEndDate] = useState('')
+    // Links from other pages may narrow the history to one client / account (no visible field for these)
+    const [accountId] = useState(() => {
+        const n = Number(query.get('account_id'))
+        return query.get('account_id') && Number.isFinite(n) ? n : undefined
+    })
+    const [clientId] = useState(() => query.get('client_id') || undefined)
+
+    const { rows, loading, fetchRows } = useDepositRows()
+    const [proof, setProof] = useState<Deposit | null>(null)
+    const rowNo = useRowNo(rows)
+
+    const load = () =>
+        fetchRows({
+            status: status || undefined,
+            domain: domain || undefined,
+            type: type || undefined,
+            username: username.trim() || undefined,
+            utr_number: utr.trim() || undefined,
+            start_date: startDate || undefined,
+            end_date: endDate || undefined,
+            account_id: accountId,
+            client_id: clientId,
+        })
+
+    useEffect(() => {
+        load()
+    }, [])
+
+    const columns: RpColumn<Deposit>[] = [
+        {
+            key: 'no',
+            title: 'No',
+            render: (r) => rowNo(r),
+            sortValue: (r) => rowNo(r),
+        },
+        {
+            key: 'id',
+            title: 'ID',
+            render: (r) => dash(r.deposit_id),
+            sortValue: (r) => r.deposit_id,
+        },
+        {
+            key: 'site',
+            title: 'Site',
+            render: (r) => dash(r.site),
+            sortValue: (r) => r.site,
+        },
+        {
+            key: 'username',
+            title: 'Username',
+            render: (r) => dash(r.username),
+            sortValue: (r) => r.username,
+        },
+        {
+            key: 'master',
+            title: 'Master',
+            render: (r) => dash(r.master),
+            sortValue: (r) => r.master,
+        },
+        {
+            key: 'added_by',
+            title: 'Added by',
+            render: (r) => dash(r.added_by),
+            sortValue: (r) => r.added_by,
+        },
+        {
+            key: 'amount',
+            title: 'Amount',
+            render: (r) => depositAmount(r.amount),
+            sortValue: (r) => r.amount,
+        },
+        {
+            key: 'type',
+            title: 'Type',
+            render: (r) => dash(r.type),
+            sortValue: (r) => r.type,
+        },
+        {
+            key: 'utr',
+            title: 'UTR Number',
+            className: 'rp-normal-case',
+            render: (r) => dash(r.utr_number),
+            sortValue: (r) => r.utr_number,
+        },
+        {
+            key: 'status',
+            title: 'Status',
+            render: (r) => <RpStatusBadge status={r.status} />,
+            sortValue: (r) => r.status,
+        },
+        {
+            key: 'action',
+            title: 'Action',
+            render: (r) =>
+                r.proof_image_url ? (
+                    <RpViewButton onClick={() => setProof(r)}>
+                        Proof
+                    </RpViewButton>
+                ) : null,
+        },
+        {
+            key: 'date',
+            title: 'Date',
+            render: (r) => when(r.date, r.date_str),
+            sortValue: (r) => r.date,
+        },
+        {
+            key: 'approved',
+            title: 'Approved at',
+            render: (r) => when(r.approved_at, r.approved_at_str),
+            sortValue: (r) => r.approved_at,
+        },
+        {
+            key: 'rejected',
+            title: 'Rejected at',
+            render: (r) => when(r.rejected_at, r.rejected_at_str),
+            sortValue: (r) => r.rejected_at,
+        },
+    ]
+
+    return (
+        <RpPage title="Deposit History" crumbs={[{ label: 'Deposit History' }]}>
+            <RpFilterCard compact onSubmit={load}>
+                <RpField label="Domain" col="md-3">
+                    <select
+                        className="rp-input"
+                        value={domain}
+                        onChange={(e) => setDomain(e.target.value)}
+                    >
+                        <option value="">Select domain</option>
+                        {DOMAINS.map((d) => (
+                            <option key={d} value={d}>
+                                {d}
+                            </option>
+                        ))}
+                    </select>
+                </RpField>
+                <RpField label="Status" col="md-2">
+                    <select
+                        className="rp-input"
+                        value={status}
+                        onChange={(e) => setStatus(e.target.value)}
+                    >
+                        <option value="">Select status</option>
+                        <option value="Pending">Pending</option>
+                        <option value="Approved">Approved</option>
+                        <option value="Rejected">Rejected</option>
+                        <option value="Processing">Processing</option>
+                    </select>
+                </RpField>
+                <RpField label="Type" col="md-2">
+                    <select
+                        className="rp-input"
+                        value={type}
+                        onChange={(e) => setType(e.target.value)}
+                    >
+                        <option value="">Select type</option>
+                        <option value="Client">Client</option>
+                        <option value="Manual">Manual</option>
+                        <option value="UTR Entry">UTR Entry</option>
+                    </select>
+                </RpField>
+                <RpField label="Username" col="md-2">
+                    <input
+                        className="rp-input"
+                        type="text"
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                    />
+                </RpField>
+                <RpField label="UTR Number" col="md-2">
+                    <input
+                        className="rp-input"
+                        type="text"
+                        value={utr}
+                        onChange={(e) => setUtr(e.target.value)}
+                    />
+                </RpField>
+                <RpField group label="Start date" col="md-2">
+                    <input
+                        className="rp-input"
+                        type="date"
+                        value={startDate}
+                        onChange={(e) => setStartDate(e.target.value)}
+                    />
+                </RpField>
+                <RpField group label="End date" col="md-2">
+                    <input
+                        className="rp-input"
+                        type="date"
+                        value={endDate}
+                        onChange={(e) => setEndDate(e.target.value)}
+                    />
+                </RpField>
+                <RpFilterButton>Search</RpFilterButton>
+            </RpFilterCard>
+
+            <RpTable
+                footerBar
+                columns={columns}
+                rows={rows}
+                loading={loading}
+                rowKey={(r) => r.id}
+                pageSize={50}
+            />
+
+            <ProofModal deposit={proof} onClose={() => setProof(null)} />
+        </RpPage>
+    )
+}
+
+/* ---------- UTR entry ---------- */
+
+const UtrEntryScreen = ({ accounts }: { accounts: BankAccount[] }) => {
+    const navigate = useNavigate()
+    const [utr, setUtr] = useState('')
+    const [account, setAccount] = useState('')
+    const [amount, setAmount] = useState('')
+    const [submitting, setSubmitting] = useState(false)
+
+    // The reference has no empty option: the first account is selected
+    useEffect(() => {
+        if (!account && accounts.length > 0)
+            setAccount(accountValue(accounts[0]))
+    }, [accounts, account])
+
+    const submit = async () => {
+        if (!utr.trim() || !amount.trim()) {
+            notify(
+                'warning',
+                'Required Fields',
+                'UTR Number and Amount are required',
             )
             return
         }
-
-        setIsSubmittingUtr(true)
+        setSubmitting(true)
         try {
             await apiCreateUTR({
-                utr_number: newUtrNumber.trim(),
-                account_name: newUtrAccount || 'Standard Bank Gateway',
-                amount: parseFloat(newUtrAmount) || 0,
+                utr_number: utr.trim(),
+                account_name: account || 'Standard Bank Gateway',
+                amount: parseFloat(amount) || 0,
             })
-
-            toast.push(
-                <Notification type="success" title="UTR Logged">
-                    UTR Entry #{newUtrNumber.trim()} added to pending queue!
-                </Notification>
+            notify(
+                'success',
+                'UTR Logged',
+                `UTR Entry #${utr.trim()} added to pending queue!`,
             )
-
-            setNewUtrNumber('')
-            setNewUtrAmount('')
-            navigate(TAB_PATHS['utr-pending'])
-        } catch (err: any) {
-            toast.push(
-                <Notification type="danger" title="Error">
-                    {err?.response?.data?.detail || 'Failed to add UTR'}
-                </Notification>
-            )
-        } finally {
-            setIsSubmittingUtr(false)
-        }
-    }
-
-    // Delete / Remove Pending UTR (Screenshot 4 Trash icon)
-    const handleRemoveUtr = async (utrId: number) => {
-        try {
-            await apiRemoveUTR(utrId)
-            setUtrs((prev) => prev.filter((u) => u.id !== utrId))
-            toast.push(
-                <Notification type="success" title="UTR Removed">
-                    Entry moved to Removed UTR list.
-                </Notification>
-            )
+            setUtr('')
+            setAmount('')
+            navigate(UTR_PENDING_PATH)
         } catch (err) {
-            toast.push(
-                <Notification type="danger" title="Error">
-                    Failed to remove UTR
-                </Notification>
-            )
+            notify('danger', 'Error', errorDetail(err, 'Failed to add UTR'))
+        } finally {
+            setSubmitting(false)
         }
     }
 
     return (
-        <div className="space-y-4 w-full">
-            {/* Top Modern Header */}
-            <div className="panel px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div>
-                    <Breadcrumb
-                        items={[
-                            { title: <Link to="/home">Home</Link> },
-                            { title: 'Deposits & UTR' },
-                            {
-                                title:
-                                    activeTab === 'history'
-                                        ? 'Deposit History'
-                                        : activeTab === 'utr-entry'
-                                        ? 'UTR Entry'
-                                        : activeTab === 'utr-pending'
-                                        ? 'UTR Pending'
-                                        : activeTab === 'utr-removed'
-                                        ? 'Removed UTRs'
-                                        : 'Pending Deposits',
-                            },
-                        ]}
-                        className="text-xs mb-1"
-                    />
-                    <div className="flex items-center gap-2">
-                        <Title level={4} style={{ margin: 0, fontSize: '18px' }}>
-                            Deposit & UTR Operations
-                        </Title>
-                        <Tag color="cyan">Ledger</Tag>
-                    </div>
-                    <Text type="secondary" className="text-xs">
-                        Real-time bank deposits, client transaction verification, and automated UTR reconciliations
-                    </Text>
-                </div>
-
-                <Space wrap>
-                    <Button
-                        type="primary"
-                        icon={<PlusOutlined />}
-                        onClick={() => setIsManualOpen(true)}
-                    >
-                        Manual Deposit
-                    </Button>
-                    <Button
-                        icon={<ReloadOutlined />}
-                        onClick={reloadCurrentTab}
-                    >
-                        Refresh
-                    </Button>
-                </Space>
-            </div>
-
-            {/* Ant Design Sub-Navigation Tabs */}
-            <Tabs
-                activeKey={activeTab}
-                onChange={(key) => navigate(TAB_PATHS[key as TabType])}
-                items={[
-                    {
-                        key: 'pending',
-                        label: `Pending Deposits (${deposits.filter((d) => d.status === 'Pending').length})`,
-                    },
-                    {
-                        key: 'history',
-                        label: 'Deposit History',
-                    },
-                    {
-                        key: 'utr-entry',
-                        label: 'UTR Entry',
-                    },
-                    {
-                        key: 'utr-pending',
-                        label: 'UTR Pending List',
-                    },
-                    {
-                        key: 'utr-removed',
-                        label: 'Removed UTR List',
-                    },
-                ]}
-            />
-
-            <div>
-                {/* -------------------- TAB 1: PENDING DEPOSITS & QUICK UTR (SCREENSHOT 1) -------------------- */}
-                {activeTab === 'pending' && (
-                    <div className="space-y-4">
-                        {/* Quick UTR Box */}
-                        <Card
-                            size="small"
-                            className="border-line"
-                            title={<span className="text-xs font-semibold uppercase tracking-wider text-primary">Instant UTR Verification Entry</span>}
-                        >
-                            <form onSubmit={handleQuickSubmit} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-                                <div className="md:col-span-4">
-                                    <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                        UTR Number
-                                    </label>
-                                    <Input
-                                        placeholder="Enter UTR number"
-                                        value={quickUtr}
-                                        onChange={(e) => setQuickUtr(e.target.value)}
-                                        className="font-mono font-semibold"
-                                    />
-                                </div>
-
-                                <div className="md:col-span-4">
-                                    <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                        Account
-                                    </label>
-                                    <Select
-                                        value={quickAccount || undefined}
-                                        onChange={setQuickAccount}
-                                        className="w-full"
-                                        placeholder="Select account"
-                                        options={accounts.map((a) => ({
-                                            value: `${a.name} : ${a.account_number}`,
-                                            label: `${a.name} (${a.type} - ${a.account_number})`,
-                                        }))}
-                                    />
-                                </div>
-
-                                <div className="md:col-span-2">
-                                    <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                        Amount
-                                    </label>
-                                    <Input
-                                        type="number"
-                                        placeholder="₹ Amount"
-                                        value={quickAmount}
-                                        onChange={(e) => setQuickAmount(e.target.value)}
-                                        prefix="₹"
-                                    />
-                                </div>
-
-                                <div className="md:col-span-2">
-                                    <Button
-                                        type="primary"
-                                        htmlType="submit"
-                                        loading={isSubmittingQuick}
-                                        block
-                                    >
-                                        SUBMIT
-                                    </Button>
-                                </div>
-                            </form>
-                        </Card>
-
-                        {/* Search Filter Bar */}
-                        <Card
-                            size="small"
-                            className="border-line"
-                        >
-                            <form
-                                onSubmit={(e) => {
-                                    e.preventDefault()
-                                    fetchDepositsList(pendingStatusFilter !== 'All' ? pendingStatusFilter : undefined)
-                                }}
-                                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end"
-                            >
-                                <div>
-                                    <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                        UTR Number
-                                    </label>
-                                    <Input
-                                        placeholder="Filter by UTR"
-                                        value={pendingUtrFilter}
-                                        onChange={(e) => setPendingUtrFilter(e.target.value)}
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                        Username
-                                    </label>
-                                    <Input
-                                        placeholder="Filter by username"
-                                        value={pendingUserFilter}
-                                        onChange={(e) => setPendingUserFilter(e.target.value)}
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                        Account
-                                    </label>
-                                    <Select
-                                        value={pendingAccountFilter || undefined}
-                                        onChange={(val) => setPendingAccountFilter(val || '')}
-                                        className="w-full"
-                                        placeholder="All Accounts"
-                                        allowClear
-                                        options={[
-                                            { value: '', label: 'All Accounts' },
-                                            ...filterAccounts.map((a) => ({
-                                                value: String(a.id),
-                                                label: `${a.name} · ${a.account_number}`,
-                                            })),
-                                        ]}
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                        Status
-                                    </label>
-                                    <Select
-                                        value={pendingStatusFilter}
-                                        onChange={setPendingStatusFilter}
-                                        className="w-full"
-                                        options={[
-                                            { value: 'Pending', label: 'Pending' },
-                                            { value: 'Approved', label: 'Approved' },
-                                            { value: 'Rejected', label: 'Rejected' },
-                                            { value: 'All', label: 'All' },
-                                        ]}
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                        Type
-                                    </label>
-                                    <Select
-                                        value={pendingTypeFilter}
-                                        onChange={setPendingTypeFilter}
-                                        className="w-full"
-                                        options={[
-                                            { value: 'Client', label: 'Client' },
-                                            { value: 'Manual', label: 'Manual' },
-                                            { value: 'All', label: 'All' },
-                                        ]}
-                                    />
-                                </div>
-
-                                <div>
-                                    <Button
-                                        type="primary"
-                                        htmlType="submit"
-                                        block
-                                        icon={<SearchOutlined />}
-                                    >
-                                        REFRESH
-                                    </Button>
-                                </div>
-                            </form>
-                        </Card>
-
-                        {/* Pending Table */}
-                        <Card
-                            size="small"
-                            className="border-line"
-                            styles={{ body: { padding: 0 } }}
-                        >
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left border-collapse text-xs">
-                                    <thead>
-                                        <tr className="bg-surface-2 border-b border-line text-[11px] font-semibold text-ink-2 uppercase tracking-wider">
-                                            <th className="py-2.5 px-3 w-10 text-center">NO</th>
-                                            <th className="py-2.5 px-3">ID</th>
-                                            <th className="py-2.5 px-3">SITE</th>
-                                            <th className="py-2.5 px-3">USERNAME</th>
-                                            <th className="py-2.5 px-3">ACCOUNT</th>
-                                            <th className="py-2.5 px-3 text-right">AMOUNT</th>
-                                            <th className="py-2.5 px-3">UTR NUMBER</th>
-                                            <th className="py-2.5 px-3 text-center">TYPE</th>
-                                            <th className="py-2.5 px-3 text-center">STATUS</th>
-                                            <th className="py-2.5 px-3 text-center">ACTION</th>
-                                            <th className="py-2.5 px-3">DATE</th>
-                                            <th className="py-2.5 px-3">APPROVED AT</th>
-                                            <th className="py-2.5 px-3">REJECTED AT</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-line text-xs">
-                                        {loadingDeposits ? (
-                                            <tr>
-                                                <td colSpan={13} className="py-10 text-center text-ink-3 font-medium">
-                                                    Loading pending deposits...
-                                                </td>
-                                            </tr>
-                                        ) : deposits.length === 0 ? (
-                                            <tr>
-                                                <td colSpan={13} className="py-10 text-center text-ink-3 font-medium">
-                                                    No Pending Deposits Available
-                                                </td>
-                                            </tr>
-                                        ) : (
-                                            deposits.map((dep, index) => (
-                                                <tr key={dep.id || index} className="hover:bg-surface-hover transition-colors">
-                                                    <td className="py-2 px-3 text-center text-ink-3 font-medium">{index + 1}</td>
-                                                    <td className="py-2 px-3 font-mono font-medium text-ink-2">{dep.deposit_id}</td>
-                                                    <td className="py-2 px-3 font-medium text-primary">{dep.site}</td>
-                                                    <td className="py-2 px-3 font-semibold text-ink">{dep.username}</td>
-                                                    <td className="py-2 px-3 text-ink-2">{dep.account_name || 'BharatPe UPI'}</td>
-                                                    <td className="py-2 px-3 text-right font-bold text-success">₹{dep.amount.toLocaleString()}</td>
-                                                    <td className="py-2 px-3 font-mono text-ink">{dep.utr_number}</td>
-                                                    <td className="py-2 px-3 text-center">
-                                                        <Tag className="m-0 text-[10px]">{dep.type}</Tag>
-                                                    </td>
-                                                    <td className="py-2 px-3 text-center">
-                                                        <Tag color="gold" className="m-0 text-[10px] uppercase font-semibold">
-                                                            {dep.status}
-                                                        </Tag>
-                                                    </td>
-                                                    <td className="py-2 px-3 text-center">
-                                                        <Space size={4}>
-                                                            <Button
-                                                                size="small"
-                                                                type="primary"
-                                                                icon={<CheckOutlined />}
-                                                                onClick={() => handleApprove(dep)}
-                                                                className="bg-success h-6 px-1.5"
-                                                                title="Approve & Credit Client"
-                                                            />
-                                                            <Button
-                                                                size="small"
-                                                                danger
-                                                                icon={<CloseOutlined />}
-                                                                onClick={() => handleReject(dep)}
-                                                                className="h-6 px-1.5"
-                                                                title="Reject Deposit"
-                                                            />
-                                                            <Button
-                                                                size="small"
-                                                                icon={<EyeOutlined />}
-                                                                onClick={() => setSelectedProofDeposit(dep)}
-                                                                className="h-6 px-1.5"
-                                                                title="View Proof"
-                                                            />
-                                                        </Space>
-                                                    </td>
-                                                    <td className="py-2 px-3 text-ink-3 text-[11px] whitespace-nowrap">{dep.date_str || '—'}</td>
-                                                    <td className="py-2 px-3 text-ink-3 text-[11px] whitespace-nowrap">{dep.approved_at_str || '—'}</td>
-                                                    <td className="py-2 px-3 text-ink-3 text-[11px] whitespace-nowrap">{dep.rejected_at_str || '—'}</td>
-                                                </tr>
-                                            ))
-                                        )}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </Card>
-                    </div>
-                )}
-
-                {/* -------------------- TAB 2: DEPOSIT HISTORY (SCREENSHOT 2) -------------------- */}
-                {activeTab === 'history' && (
-                    <div className="space-y-4">
-                        {/* Search Filters Card */}
-                        <Card
-                            size="small"
-                            className="border-line"
-                        >
-                            <form
-                                onSubmit={(e) => {
-                                    e.preventDefault()
-                                    fetchDepositsList(histStatusFilter || undefined)
-                                }}
-                                className="space-y-3"
-                            >
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                                    <div>
-                                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                            Domain
-                                        </label>
-                                        <Select
-                                            value={histDomainFilter || undefined}
-                                            onChange={(val) => setHistDomainFilter(val || '')}
-                                            className="w-full"
-                                            placeholder="All Domains"
-                                            allowClear
-                                            options={[
-                                                { value: '', label: 'All Domains' },
-                                                { value: 'Mastan99', label: 'Mastan99' },
-                                                { value: 'Mastan365', label: 'Mastan365' },
-                                                { value: 'Mastanredd', label: 'Mastanredd' },
-                                                { value: 'Mastan247', label: 'Mastan247' },
-                                            ]}
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                            Status
-                                        </label>
-                                        <Select
-                                            value={histStatusFilter || undefined}
-                                            onChange={(val) => setHistStatusFilter(val || '')}
-                                            className="w-full"
-                                            placeholder="All Statuses"
-                                            allowClear
-                                            options={[
-                                                { value: '', label: 'All Statuses' },
-                                                { value: 'Approved', label: 'Approved' },
-                                                { value: 'Rejected', label: 'Rejected' },
-                                                { value: 'Pending', label: 'Pending' },
-                                            ]}
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                            Type
-                                        </label>
-                                        <Select
-                                            value={histTypeFilter || undefined}
-                                            onChange={(val) => setHistTypeFilter(val || '')}
-                                            className="w-full"
-                                            placeholder="All Types"
-                                            allowClear
-                                            options={[
-                                                { value: '', label: 'All Types' },
-                                                { value: 'Client', label: 'Client' },
-                                                { value: 'Manual', label: 'Manual' },
-                                            ]}
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                            Username
-                                        </label>
-                                        <Input
-                                            placeholder="Enter username"
-                                            value={histUserFilter}
-                                            onChange={(e) => setHistUserFilter(e.target.value)}
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                            UTR Number
-                                        </label>
-                                        <Input
-                                            placeholder="Enter UTR number"
-                                            value={histUtrFilter}
-                                            onChange={(e) => setHistUtrFilter(e.target.value)}
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-                                    <div>
-                                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                            Start Date
-                                        </label>
-                                        <Input
-                                            type="date"
-                                            value={histStartDate}
-                                            onChange={(e) => setHistStartDate(e.target.value)}
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                            End Date
-                                        </label>
-                                        <Input
-                                            type="date"
-                                            value={histEndDate}
-                                            onChange={(e) => setHistEndDate(e.target.value)}
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <Button
-                                            type="primary"
-                                            htmlType="submit"
-                                            block
-                                            icon={<SearchOutlined />}
-                                        >
-                                            SEARCH
-                                        </Button>
-                                    </div>
-                                </div>
-                            </form>
-                        </Card>
-
-                        {/* Deposit History Table */}
-                        <Card
-                            size="small"
-                            className="border-line"
-                            styles={{ body: { padding: 0 } }}
-                        >
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left border-collapse text-xs">
-                                    <thead>
-                                        <tr className="bg-surface-2 border-b border-line text-[11px] font-semibold text-ink-2 uppercase tracking-wider">
-                                            <th className="py-2.5 px-3 w-10 text-center">NO</th>
-                                            <th className="py-2.5 px-3">ID</th>
-                                            <th className="py-2.5 px-3">SITE</th>
-                                            <th className="py-2.5 px-3">USERNAME</th>
-                                            <th className="py-2.5 px-3">MASTER</th>
-                                            <th className="py-2.5 px-3">ADDED BY</th>
-                                            <th className="py-2.5 px-3 text-right">AMOUNT</th>
-                                            <th className="py-2.5 px-3 text-center">TYPE</th>
-                                            <th className="py-2.5 px-3">UTR NUMBER</th>
-                                            <th className="py-2.5 px-3 text-center">STATUS</th>
-                                            <th className="py-2.5 px-3 text-center">ACTION</th>
-                                            <th className="py-2.5 px-3">DATE</th>
-                                            <th className="py-2.5 px-3">APPROVED AT</th>
-                                            <th className="py-2.5 px-3">REJECTED AT</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-line text-xs">
-                                        {loadingDeposits ? (
-                                            <tr>
-                                                <td colSpan={14} className="py-12 text-center text-ink-3 font-medium">
-                                                    Loading deposit records...
-                                                </td>
-                                            </tr>
-                                        ) : deposits.length === 0 ? (
-                                            <tr>
-                                                <td colSpan={14} className="py-12 text-center text-ink-3 font-medium">
-                                                    No Data Available In Table
-                                                </td>
-                                            </tr>
-                                        ) : (
-                                            deposits.map((dep, index) => (
-                                                <tr key={dep.id || index} className="hover:bg-surface-hover transition-colors">
-                                                    <td className="py-2 px-3 text-center text-ink-3 font-medium">{index + 1}</td>
-                                                    <td className="py-2 px-3 font-mono text-ink-2 font-medium">{dep.deposit_id}</td>
-                                                    <td className="py-2 px-3 font-medium text-ink">{dep.site}</td>
-                                                    <td className="py-2 px-3 font-semibold text-ink">{dep.username}</td>
-                                                    <td className="py-2 px-3 text-ink-2">{dep.master}</td>
-                                                    <td className="py-2 px-3 text-ink-2">{dep.added_by}</td>
-                                                    <td className="py-2 px-3 text-right font-bold text-ink">
-                                                        ₹{dep.amount.toLocaleString()}
-                                                    </td>
-                                                    <td className="py-2 px-3 text-center">
-                                                        <Tag className="m-0 text-[10px]">{dep.type}</Tag>
-                                                    </td>
-                                                    <td className="py-2 px-3 font-mono text-ink">{dep.utr_number}</td>
-                                                    <td className="py-2 px-3 text-center">
-                                                        <Tag
-                                                            color={dep.status === 'Approved' ? 'green' : 'red'}
-                                                            className="m-0 text-[10px] uppercase font-semibold"
-                                                        >
-                                                            {dep.status}
-                                                        </Tag>
-                                                    </td>
-                                                    <td className="py-2 px-3 text-center">
-                                                        <Button
-                                                            size="small"
-                                                            icon={<EyeOutlined />}
-                                                            onClick={() => setSelectedProofDeposit(dep)}
-                                                            className="h-6 px-2 text-xs"
-                                                        >
-                                                            Proof
-                                                        </Button>
-                                                    </td>
-                                                    <td className="py-2 px-3 text-ink-3 text-[11px] whitespace-nowrap">{dep.date_str || '—'}</td>
-                                                    <td className="py-2 px-3 text-ink-3 text-[11px] whitespace-nowrap">{dep.approved_at_str || '-'}</td>
-                                                    <td className="py-2 px-3 text-ink-3 text-[11px] whitespace-nowrap">{dep.rejected_at_str || '-'}</td>
-                                                </tr>
-                                            ))
-                                        )}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </Card>
-                    </div>
-                )}
-
-                {/* -------------------- TAB 3: UTR ENTRY FORM (SCREENSHOT 3) -------------------- */}
-                {activeTab === 'utr-entry' && (
-                    <div className="max-w-xl mx-auto">
-                        <Card
-                            size="small"
-                            className="border-line"
-                            title={
-                                <div className="flex items-center gap-3 py-3">
-                                    <span className="icon-chip h-9 w-9 shrink-0">
-                                        <MdReceiptLong className="text-lg" />
-                                    </span>
-                                    <div className="min-w-0">
-                                        <span className="block text-sm font-semibold text-ink">UTR Verification Entry</span>
-                                        <Text type="secondary" className="text-xs font-normal">
-                                            Pre-register banking payment receipts for instant matching
-                                        </Text>
-                                    </div>
-                                </div>
-                            }
-                        >
-                            <form onSubmit={handleUtrEntrySubmit} className="space-y-4 py-2">
-                                <div>
-                                    <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1.5">
-                                        UTR Number *
-                                    </label>
-                                    <Input
-                                        required
-                                        placeholder="Enter UTR Number"
-                                        value={newUtrNumber}
-                                        onChange={(e) => setNewUtrNumber(e.target.value)}
-                                        className="font-mono font-semibold"
-                                    />
-                                </div>
-
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1.5">
-                                            Account *
-                                        </label>
-                                        <Select
-                                            value={newUtrAccount || undefined}
-                                            onChange={setNewUtrAccount}
-                                            className="w-full"
-                                            options={accounts.map((a) => ({
-                                                value: `${a.name} : ${a.account_number}`,
-                                                label: `${a.name} : ${a.account_number}`,
-                                            }))}
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1.5">
-                                            Amount (₹) *
-                                        </label>
-                                        <Input
-                                            type="number"
-                                            required
-                                            min="1"
-                                            placeholder="Enter Amount"
-                                            value={newUtrAmount}
-                                            onChange={(e) => setNewUtrAmount(e.target.value)}
-                                            prefix="₹"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="pt-2">
-                                    <Button
-                                        type="primary"
-                                        htmlType="submit"
-                                        loading={isSubmittingUtr}
-                                        block
-                                    >
-                                        Add UTR Entry
-                                    </Button>
-                                </div>
-                            </form>
-                        </Card>
-                    </div>
-                )}
-
-                {/* -------------------- TAB 4: UTR PENDING LIST (SCREENSHOT 4) -------------------- */}
-                {activeTab === 'utr-pending' && (
-                    <Card
-                        size="small"
-                        className="border-line"
-                        title={<span className="text-xs font-semibold uppercase tracking-wider">UTR Pending List</span>}
-                        extra={
-                            <Button
-                                type="primary"
-                                size="small"
-                                icon={<PlusOutlined />}
-                                onClick={() => navigate(TAB_PATHS['utr-entry'])}
-                            >
-                                Add UTR
-                            </Button>
-                        }
-                        styles={{ body: { padding: 0 } }}
-                    >
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left border-collapse text-xs">
-                                <thead>
-                                    <tr className="bg-surface-2 border-b border-line text-[11px] font-semibold text-ink-2 uppercase tracking-wider">
-                                        <th className="py-2.5 px-3 w-10 text-center">NO</th>
-                                        <th className="py-2.5 px-3">ID</th>
-                                        <th className="py-2.5 px-3">MASTER</th>
-                                        <th className="py-2.5 px-3">ADDED BY</th>
-                                        <th className="py-2.5 px-3">ACCOUNT</th>
-                                        <th className="py-2.5 px-3">UTR NUMBER</th>
-                                        <th className="py-2.5 px-3 text-right">AMOUNT</th>
-                                        <th className="py-2.5 px-3 text-center">STATUS</th>
-                                        <th className="py-2.5 px-3">DATE</th>
-                                        <th className="py-2.5 px-3 text-center">ACTION</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-line text-xs">
-                                    {loadingUtrs ? (
-                                        <tr>
-                                            <td colSpan={10} className="py-10 text-center text-ink-3 font-medium">
-                                                Loading pending UTRs...
-                                            </td>
-                                        </tr>
-                                    ) : utrs.length === 0 ? (
-                                        <tr>
-                                            <td colSpan={10} className="py-10 text-center text-ink-3 font-medium">
-                                                No Pending UTRs Found
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        utrs.map((utr, index) => (
-                                            <tr key={utr.id || index} className="hover:bg-surface-hover transition-colors">
-                                                <td className="py-2 px-3 text-center text-ink-3 font-medium">{index + 1}</td>
-                                                <td className="py-2 px-3 font-mono font-medium text-ink-2">{utr.utr_id}</td>
-                                                <td className="py-2 px-3 font-medium text-ink">{utr.master}</td>
-                                                <td className="py-2 px-3 text-ink-2">{utr.added_by}</td>
-                                                <td className="py-2 px-3 font-medium text-ink">{utr.account_name}</td>
-                                                <td className="py-2 px-3 font-mono text-ink font-semibold">{utr.utr_number}</td>
-                                                <td className="py-2 px-3 text-right font-bold text-ink">₹{utr.amount.toFixed(2)}</td>
-                                                <td className="py-2 px-3 text-center">
-                                                    <Tag color="gold" className="m-0 text-[10px] uppercase font-semibold">
-                                                        {utr.status}
-                                                    </Tag>
-                                                </td>
-                                                <td className="py-2 px-3 text-ink-3 text-[11px] whitespace-nowrap">{utr.date_str || '—'}</td>
-                                                <td className="py-2 px-3 text-center">
-                                                    <Button
-                                                        size="small"
-                                                        danger
-                                                        icon={<DeleteOutlined />}
-                                                        onClick={() => handleRemoveUtr(utr.id)}
-                                                        className="h-6 px-1.5"
-                                                        title="Remove UTR from Pending"
-                                                    />
-                                                </td>
-                                            </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </Card>
-                )}
-
-                {/* -------------------- TAB 5: REMOVED UTR LIST (SCREENSHOT 5) -------------------- */}
-                {activeTab === 'utr-removed' && (
-                    <div className="space-y-4">
-                        <Card
-                            size="small"
-                            className="border-line"
-                        >
-                            <form
-                                onSubmit={(e) => {
-                                    e.preventDefault()
-                                    fetchUtrsList('REMOVED', removedUtrSearch)
-                                }}
-                                className="flex flex-col sm:flex-row items-end gap-3 max-w-lg"
-                            >
-                                <div className="flex-1 w-full">
-                                    <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                        UTR Number
-                                    </label>
-                                    <Input
-                                        placeholder="Enter UTR Number"
-                                        value={removedUtrSearch}
-                                        onChange={(e) => setRemovedUtrSearch(e.target.value)}
-                                    />
-                                </div>
-                                <Button
-                                    type="primary"
-                                    htmlType="submit"
-                                    icon={<SearchOutlined />}
-                                >
-                                    SEARCH
-                                </Button>
-                            </form>
-                        </Card>
-
-                        <Card
-                            size="small"
-                            className="border-line"
-                            styles={{ body: { padding: 0 } }}
-                        >
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left border-collapse text-xs">
-                                    <thead>
-                                        <tr className="bg-surface-2 border-b border-line text-[11px] font-semibold text-ink-2 uppercase tracking-wider">
-                                            <th className="py-2.5 px-3 w-10 text-center">NO</th>
-                                            <th className="py-2.5 px-3">ID</th>
-                                            <th className="py-2.5 px-3">REMOVED BY</th>
-                                            <th className="py-2.5 px-3">MASTER</th>
-                                            <th className="py-2.5 px-3">UTR NUMBER</th>
-                                            <th className="py-2.5 px-3 text-right">AMOUNT</th>
-                                            <th className="py-2.5 px-3">DATE</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-line text-xs">
-                                        {loadingUtrs ? (
-                                            <tr>
-                                                <td colSpan={7} className="py-10 text-center text-ink-3 font-medium">
-                                                    Loading removed UTRs...
-                                                </td>
-                                            </tr>
-                                        ) : utrs.length === 0 ? (
-                                            <tr>
-                                                <td colSpan={7} className="py-10 text-center text-ink-3 font-medium">
-                                                    No Removed UTR Records Found
-                                                </td>
-                                            </tr>
-                                        ) : (
-                                            utrs.map((u, index) => (
-                                                <tr key={u.id || index} className="hover:bg-surface-hover transition-colors">
-                                                    <td className="py-2 px-3 text-center text-ink-3 font-medium">{index + 1}</td>
-                                                    <td className="py-2 px-3 font-mono font-medium">{u.utr_id}</td>
-                                                    <td className="py-2 px-3 font-medium text-error">{u.removed_by || 'MASTAN99M'}</td>
-                                                    <td className="py-2 px-3 text-ink-2">{u.master}</td>
-                                                    <td className="py-2 px-3 font-mono text-ink">{u.utr_number}</td>
-                                                    <td className="py-2 px-3 text-right font-bold text-ink">₹{u.amount.toFixed(2)}</td>
-                                                    <td className="py-2 px-3 text-ink-3 text-[11px] whitespace-nowrap">{u.date_str || '—'}</td>
-                                                </tr>
-                                            ))
-                                        )}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </Card>
-                    </div>
-                )}
-            </div>
-
-            <ManualTransactionModal
-                open={isManualOpen}
-                type="deposit"
-                onClose={() => setIsManualOpen(false)}
-                onSuccess={reloadCurrentTab}
-            />
-
-            {/* Proof Receipt Modal */}
-            <Modal
-                open={!!selectedProofDeposit}
-                onCancel={() => setSelectedProofDeposit(null)}
-                footer={[
-                    <Button key="close" type="primary" onClick={() => setSelectedProofDeposit(null)}>
-                        Close Proof
-                    </Button>
-                ]}
-                title="Deposit Payment Proof"
-                width={480}
+        <RpPage
+            title="UTR Entry"
+            crumbs={[
+                { label: 'List', to: '/deposits' },
+                { label: 'UTR Entry' },
+            ]}
+        >
+            <RpFormCard
+                title="UTR"
+                small="entry"
+                submitting={submitting}
+                onSubmit={submit}
+                raw
             >
-                {selectedProofDeposit && (
-                    <div className="py-2 text-center">
-                        {/* Transaction Receipt Box */}
-                        <div className="bg-surface-2 border border-line rounded-lg p-3.5 text-left space-y-2 mb-3 text-xs">
-                            <div className="flex justify-between">
-                                <span className="text-ink-3">Deposit ID:</span>
-                                <span className="font-mono font-bold text-ink">#{selectedProofDeposit.deposit_id}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-ink-3">Client:</span>
-                                <span className="font-bold text-primary">{selectedProofDeposit.username}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-ink-3">Amount:</span>
-                                <span className="font-bold text-success text-sm">₹{selectedProofDeposit.amount.toLocaleString()}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-ink-3">UTR / Ref:</span>
-                                <span className="font-mono font-bold text-ink bg-surface px-2 py-0.5 rounded border border-line">{selectedProofDeposit.utr_number}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-ink-3">Status:</span>
-                                <Tag color={selectedProofDeposit.status === 'Approved' ? 'green' : 'red'}>
-                                    {selectedProofDeposit.status}
-                                </Tag>
-                            </div>
-                        </div>
+                <RpFormGroup>
+                    <div className="rp-row">
+                        <RpFormField label="UTR Number">
+                            <input
+                                className="rp-input"
+                                type="text"
+                                placeholder="Enter UTR Number"
+                                value={utr}
+                                onChange={(e) => setUtr(e.target.value)}
+                            />
+                        </RpFormField>
+                    </div>
+                    <div className="rp-row">
+                        <RpFormField label="Account">
+                            <select
+                                className="rp-input rp-select2"
+                                value={account}
+                                onChange={(e) => setAccount(e.target.value)}
+                            >
+                                {accounts.map((a) => (
+                                    <option key={a.id} value={accountValue(a)}>
+                                        {`${a.name} : ${a.account_number} ()`}
+                                    </option>
+                                ))}
+                            </select>
+                        </RpFormField>
+                        <RpFormField label="Amount">
+                            <input
+                                className="rp-input"
+                                type="number"
+                                placeholder="Enter Amount"
+                                value={amount}
+                                onChange={(e) => setAmount(e.target.value)}
+                            />
+                        </RpFormField>
+                    </div>
+                </RpFormGroup>
+            </RpFormCard>
+        </RpPage>
+    )
+}
 
-                        {/* Payment Slip Simulation / Display */}
-                        <div className="border border-line rounded-lg p-5 bg-surface mb-3">
-                            <CheckOutlined className="text-success text-3xl mb-2" />
-                            <div className="font-bold text-base text-ink">UPI Transfer Successful</div>
-                            <div className="text-xs text-ink-3 mt-1">Ref ID: {selectedProofDeposit.utr_number}</div>
-                            <div className="text-lg font-bold text-ink mt-2">₹{selectedProofDeposit.amount.toLocaleString()}.00</div>
+/* ---------- UTR pending list ---------- */
+
+const UtrPendingScreen = () => {
+    const { rows, setRows, loading, fetchRows } = useUtrRows('PENDING')
+    const [busyId, setBusyId] = useState<number | null>(null)
+    const rowNo = useRowNo(rows)
+
+    useEffect(() => {
+        fetchRows()
+    }, [fetchRows])
+
+    const remove = async (u: UTREntry) => {
+        setBusyId(u.id)
+        try {
+            await apiRemoveUTR(u.id)
+            setRows((prev) => prev.filter((x) => x.id !== u.id))
+            notify('success', 'UTR Removed', 'Entry moved to Removed UTR list.')
+        } catch {
+            notify('danger', 'Error', 'Failed to remove UTR')
+        } finally {
+            setBusyId(null)
+        }
+    }
+
+    const columns: RpColumn<UTREntry>[] = [
+        { key: 'no', title: 'No', render: (r) => rowNo(r) },
+        { key: 'id', title: 'ID', render: (r) => dash(r.utr_id) },
+        { key: 'master', title: 'Master', render: (r) => dash(r.master) },
+        { key: 'added_by', title: 'Added by', render: (r) => dash(r.added_by) },
+        {
+            key: 'account',
+            title: 'Account',
+            className: 'rp-normal-case',
+            render: (r) => dash(r.account_name),
+        },
+        {
+            key: 'utr',
+            title: 'UTR Number',
+            className: 'rp-normal-case',
+            render: (r) => dash(r.utr_number),
+        },
+        { key: 'amount', title: 'Amount', render: (r) => utrAmount(r.amount) },
+        {
+            key: 'status',
+            title: 'Status',
+            render: (r) => <RpStatusBadge status={r.status} />,
+        },
+        { key: 'date', title: 'Date', render: (r) => when(r.date, r.date_str) },
+        {
+            key: 'action',
+            title: 'Action',
+            render: (r) => (
+                <button
+                    type="button"
+                    className="rp-btn rp-btn-sm rp-btn-danger"
+                    disabled={busyId === r.id}
+                    onClick={() => remove(r)}
+                >
+                    Remove
+                </button>
+            ),
+        },
+    ]
+
+    return (
+        <RpPage title="UTR Pending list" crumbs={[{ label: 'UTR Entries' }]}>
+            <RpTable
+                columns={columns}
+                rows={rows}
+                loading={loading}
+                dt={false}
+                rowKey={(r) => r.id}
+            />
+        </RpPage>
+    )
+}
+
+/* ---------- Removed UTR list ---------- */
+
+const UtrRemovedScreen = () => {
+    const { rows, loading, fetchRows } = useUtrRows('REMOVED')
+    const [search, setSearch] = useState('')
+    const rowNo = useRowNo(rows)
+
+    useEffect(() => {
+        fetchRows()
+    }, [fetchRows])
+
+    const columns: RpColumn<UTREntry>[] = [
+        {
+            key: 'no',
+            title: 'No',
+            render: (r) => rowNo(r),
+            sortValue: (r) => rowNo(r),
+        },
+        {
+            key: 'id',
+            title: 'ID',
+            render: (r) => dash(r.utr_id),
+            sortValue: (r) => r.utr_id,
+        },
+        {
+            key: 'removed_by',
+            title: 'Removed by',
+            render: (r) => dash(r.removed_by),
+            sortValue: (r) => r.removed_by,
+        },
+        {
+            key: 'master',
+            title: 'Master',
+            render: (r) => dash(r.master),
+            sortValue: (r) => r.master,
+        },
+        {
+            key: 'utr',
+            title: 'UTR Number',
+            className: 'rp-normal-case',
+            render: (r) => dash(r.utr_number),
+            sortValue: (r) => r.utr_number,
+        },
+        {
+            key: 'amount',
+            title: 'Amount',
+            render: (r) => utrAmount(r.amount),
+            sortValue: (r) => r.amount,
+        },
+        {
+            key: 'date',
+            title: 'Date',
+            render: (r) => when(r.date, r.date_str),
+            sortValue: (r) => r.date,
+        },
+    ]
+
+    return (
+        <RpPage
+            title="Removed UTR list"
+            crumbs={[{ label: 'Removed UTR Entries' }]}
+        >
+            <div className="rp-row">
+                <div className="rp-col-12">
+                    <div className="rp-card">
+                        <div className="rp-card-body">
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault()
+                                    fetchRows(search.trim())
+                                }}
+                            >
+                                <div className="rp-row rp-filter">
+                                    <RpField label="UTR Number" col="md-2">
+                                        <input
+                                            className="rp-input"
+                                            type="text"
+                                            placeholder="UTR Number"
+                                            value={search}
+                                            onChange={(e) =>
+                                                setSearch(e.target.value)
+                                            }
+                                        />
+                                    </RpField>
+                                    <RpFilterButton>Search</RpFilterButton>
+                                </div>
+                            </form>
                         </div>
                     </div>
-                )}
-            </Modal>
-        </div>
+                </div>
+            </div>
+
+            <RpTable
+                footerBar
+                columns={columns}
+                rows={rows}
+                loading={loading}
+                rowKey={(r) => r.id}
+            />
+        </RpPage>
     )
+}
+
+/* ---------- page ---------- */
+
+const DepositView = () => {
+    const location = useLocation()
+    const screen = screenFor(location.pathname)
+
+    // Active accounts for the UTR forms; every account (incl. inactive) for the list filter
+    const [accounts, setAccounts] = useState<BankAccount[]>([])
+    const [allAccounts, setAllAccounts] = useState<BankAccount[]>([])
+
+    useEffect(() => {
+        apiGetActiveAccounts()
+            .then(setAccounts)
+            .catch(() => {
+                // the account selects stay empty
+            })
+        apiGetAccounts()
+            .then(setAllAccounts)
+            .catch(() => {
+                // the filter keeps only "Select account"
+            })
+    }, [])
+
+    // A new location (incl. a sidebar click on the current route) remounts the screen and reloads it
+    const key = `${screen}:${location.key}`
+
+    switch (screen) {
+        case 'history':
+            return <DepositHistoryScreen key={key} />
+        case 'utr-entry':
+            return <UtrEntryScreen key={key} accounts={accounts} />
+        case 'utr-pending':
+            return <UtrPendingScreen key={key} />
+        case 'utr-removed':
+            return <UtrRemovedScreen key={key} />
+        default:
+            return (
+                <DepositListScreen
+                    key={key}
+                    accounts={accounts}
+                    filterAccounts={allAccounts}
+                />
+            )
+    }
 }
 
 export default DepositView

@@ -12,8 +12,9 @@ const Layout = ({ children }: CommonProps) => {
     const { authenticated } = useAuth()
     const location = useLocation()
 
-    // Render Rolex shell (Sidebar + Header) for /verify and authenticated dashboard
-    const showRolexShell = authenticated || location.pathname.startsWith('/verify')
+    // The panel shell (sidebar + top bar) is for signed-in pages; the 2FA step
+    // uses the same centred box as the sign-in page.
+    const showRolexShell = authenticated && !location.pathname.startsWith('/verify')
 
     return (
         <Suspense

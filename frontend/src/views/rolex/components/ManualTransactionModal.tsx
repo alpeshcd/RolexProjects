@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Input, Modal, Select } from 'antd'
 import toast from '@/components/ui/toast'
 import Notification from '@/components/ui/Notification'
 import { apiGetUsers, apiUpdateUserBalance } from '@/services/AuthService'
+import { RpModal, RpFormField } from '@/components/rolexpanel'
 import type { User } from '@/@types/auth'
+
+/** The API's error text, if it sent one */
+const errorDetail = (err: unknown) =>
+    (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
 
 export type ManualTransactionType = 'deposit' | 'withdraw'
 
@@ -16,7 +20,8 @@ type ManualTransactionModalProps = {
     onSuccess: () => void
 }
 
-const LABEL_CLASS = 'block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1'
+/** Bootstrap btn-secondary look for the "Close" button */
+const SECONDARY_BTN = { background: '#6c757d', borderColor: '#6c757d', color: '#fff' }
 
 const formatAmount = (value: number) =>
     `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
@@ -30,12 +35,13 @@ const ManualTransactionModal = ({
 }: ManualTransactionModalProps) => {
     const [selected, setSelected] = useState<User | null>(null)
     const [options, setOptions] = useState<User[]>([])
+    const [query, setQuery] = useState<string>('')
     const [searching, setSearching] = useState<boolean>(false)
     const [amount, setAmount] = useState<string>('')
     const [utr, setUtr] = useState<string>('')
     const [remark, setRemark] = useState<string>('')
     const [submitting, setSubmitting] = useState<boolean>(false)
-    // Shown inside the modal: toasts render behind its overlay
+    // Shown inside the modal: toasts render behind its backdrop
     const [error, setError] = useState<string>('')
     const searchTimer = useRef<ReturnType<typeof setTimeout>>()
     const searchId = useRef(0)
@@ -60,6 +66,7 @@ const ManualTransactionModal = ({
     useEffect(() => {
         if (!open) return
         setSelected(client ?? null)
+        setQuery('')
         setAmount('')
         setUtr('')
         setRemark('')
@@ -69,6 +76,7 @@ const ManualTransactionModal = ({
     }, [open, client])
 
     const handleSearch = (text: string) => {
+        setQuery(text)
         clearTimeout(searchTimer.current)
         searchTimer.current = setTimeout(() => searchClients(text), 300)
     }
@@ -98,8 +106,8 @@ const ManualTransactionModal = ({
             )
             onClose()
             onSuccess()
-        } catch (err: any) {
-            const detail = err?.response?.data?.detail
+        } catch (err) {
+            const detail = errorDetail(err)
             setError(typeof detail === 'string' ? detail : 'Could not update the client balance.')
         } finally {
             setSubmitting(false)
@@ -107,103 +115,124 @@ const ManualTransactionModal = ({
     }
 
     return (
-        <Modal
-            title={title}
+        <RpModal
             open={open}
-            okText={isDeposit ? 'Deposit' : 'Withdraw'}
-            okButtonProps={{ disabled: !selected || !validAmount, danger: !isDeposit }}
-            confirmLoading={submitting}
-            onCancel={onClose}
-            onOk={handleSubmit}
+            title={title}
+            footer={
+                <>
+                    <button type="button" className="rp-btn" style={SECONDARY_BTN} onClick={onClose}>
+                        Close
+                    </button>
+                    <button
+                        type="button"
+                        className={`rp-btn ${isDeposit ? 'rp-btn-success' : 'rp-btn-danger'}`}
+                        disabled={!selected || !validAmount || submitting}
+                        onClick={handleSubmit}
+                    >
+                        {submitting ? 'Please wait...' : isDeposit ? 'Deposit' : 'Withdraw'}
+                    </button>
+                </>
+            }
+            onClose={onClose}
         >
-            <div className="space-y-3 pt-2 text-xs">
+            <div className="rp-row">
                 {!client && (
-                    <div>
-                        <label className={LABEL_CLASS}>
-                            Client <span className="text-error">*</span>
-                        </label>
-                        <Select
-                            showSearch
-                            className="w-full"
+                    <RpFormField label="Client" col="12">
+                        <input
+                            className="rp-input"
+                            type="text"
                             placeholder="Search username"
-                            filterOption={false}
-                            loading={searching}
-                            notFoundContent={searching ? 'Searching...' : 'No client found'}
-                            value={selected ? String(selected.id) : undefined}
-                            options={options.map((u) => ({
-                                value: String(u.id),
-                                label: `${u.username} (${u.site || u.domain || '-'})`,
-                            }))}
-                            onSearch={handleSearch}
-                            onChange={(id) =>
-                                setSelected(options.find((u) => String(u.id) === id) ?? null)
-                            }
+                            value={query}
+                            onChange={(e) => handleSearch(e.target.value)}
                         />
-                    </div>
+                        <select
+                            className="rp-input"
+                            style={{ marginTop: 5 }}
+                            value={selected ? String(selected.id) : ''}
+                            onChange={(e) =>
+                                setSelected(options.find((u) => String(u.id) === e.target.value) ?? null)
+                            }
+                        >
+                            <option value="">
+                                {searching ? 'Searching...' : options.length ? 'Select client' : 'No client found'}
+                            </option>
+                            {options.map((u) => (
+                                <option key={String(u.id)} value={String(u.id)}>
+                                    {u.username} ({u.site || u.domain || '-'})
+                                </option>
+                            ))}
+                        </select>
+                    </RpFormField>
                 )}
 
                 {selected && (
-                    <div className="bg-surface-2 p-3 rounded border border-line space-y-1.5">
-                        <div className="flex justify-between">
-                            <span className="text-ink-3">Client:</span>
-                            <span className="font-bold text-ink">
-                                {selected.username} ({selected.site || selected.domain || '-'})
-                            </span>
-                        </div>
-                        <div className="flex justify-between">
-                            <span className="text-ink-3">Current Balance:</span>
-                            <span className="font-bold text-ink">{formatAmount(balance)}</span>
-                        </div>
-                        {validAmount && (
-                            <div className="flex justify-between">
-                                <span className="text-ink-3">Balance After:</span>
-                                <span
-                                    className={`font-bold ${balanceAfter < 0 ? 'text-error' : 'text-success'}`}
-                                >
-                                    {formatAmount(balanceAfter)}
-                                </span>
-                            </div>
-                        )}
+                    <div className="rp-col-12 rp-mb-3">
+                        <table className="rp-table">
+                            <tbody>
+                                <tr>
+                                    <td>Client</td>
+                                    <td>
+                                        {selected.username} ({selected.site || selected.domain || '-'})
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td>Current Balance</td>
+                                    <td>{formatAmount(balance)}</td>
+                                </tr>
+                                {validAmount && (
+                                    <tr>
+                                        <td>Balance After</td>
+                                        <td style={{ color: balanceAfter < 0 ? '#dc3545' : '#28a745' }}>
+                                            {formatAmount(balanceAfter)}
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
                     </div>
                 )}
 
-                <div>
-                    <label className={LABEL_CLASS}>
-                        Amount (₹) <span className="text-error">*</span>
-                    </label>
-                    <Input
+                <RpFormField label="Amount (₹)" col="12">
+                    <input
+                        className="rp-input"
                         type="number"
                         min={0}
-                        placeholder="e.g. 5000"
+                        placeholder="Enter amount"
                         value={amount}
                         onChange={(e) => setAmount(e.target.value)}
-                        onPressEnter={handleSubmit}
+                        onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
                     />
-                </div>
+                </RpFormField>
 
-                <div>
-                    <label className={LABEL_CLASS}>UTR / Reference No. (optional)</label>
-                    <Input
+                <RpFormField label="UTR / Reference No. (optional)" col="12">
+                    <input
+                        className="rp-input"
+                        type="text"
                         maxLength={50}
                         placeholder="Leave empty for cash"
                         value={utr}
                         onChange={(e) => setUtr(e.target.value)}
                     />
-                </div>
+                </RpFormField>
 
-                <div>
-                    <label className={LABEL_CLASS}>Remark (optional)</label>
-                    <Input
+                <RpFormField label="Remark (optional)" col="12">
+                    <input
+                        className="rp-input"
+                        type="text"
                         maxLength={200}
                         placeholder="Shown in the A/C statement"
                         value={remark}
                         onChange={(e) => setRemark(e.target.value)}
                     />
-                </div>
+                </RpFormField>
 
-                {error && <Alert showIcon type="error" title={error} />}
+                {error && (
+                    <div className="rp-col-12" style={{ color: '#dc3545', fontSize: 14 }}>
+                        {error}
+                    </div>
+                )}
             </div>
-        </Modal>
+        </RpModal>
     )
 }
 

@@ -9,6 +9,10 @@ const PreLoginLayout = ({ children }: CommonProps) => {
     const { pathname } = location
 
     const isAuthPath = authRoute.some((route) => route.path === pathname)
+    // Sign-in and 2FA draw their own full-page box.
+    const ownPage = pathname === '/sign-in' || pathname.startsWith('/verify')
+
+    if (ownPage) return <>{children}</>
 
     return (
         <div className="flex flex-auto flex-col h-[100vh]">

@@ -1,0 +1,20 @@
+/* Account statement, as on the reference */
+
+/* the filter's button column carries an empty 24px line under the button */
+.rp-filter-statement .rp-row > :last-child {
+    padding-bottom: 24px;
+}
+
+/* a plain Bootstrap table: no line above the header cells */
+.rp-table.rp-statement th {
+    border-top: 0;
+}
+
+/* the small dotted marks under some header labels */
+.rp-underline-code {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 0;
+    color: #66748e;
+}

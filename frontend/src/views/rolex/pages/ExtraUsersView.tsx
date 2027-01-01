@@ -1,78 +1,337 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import {
-    Card,
-    Button,
-    Input,
-    Select,
-    Tag,
-    Modal,
-    Space,
-    Breadcrumb,
-    Typography,
-} from 'antd'
-import { PlusOutlined, SearchOutlined } from '@ant-design/icons'
+import { useLocation, useNavigate } from 'react-router-dom'
 import toast from '@/components/ui/toast'
 import Notification from '@/components/ui/Notification'
-import { apiCreateUser, apiGetStaff, apiUpdateStaffStatus } from '@/services/AuthService'
+import {
+    apiCreateUser,
+    apiGetStaff,
+    apiGetUsers,
+    apiUpdateStaffStatus,
+} from '@/services/AuthService'
 import type { StaffUser } from '@/services/AuthService'
+import {
+    RpPage,
+    RpFilterCard,
+    RpField,
+    RpFilterButton,
+    RpFormCard,
+    RpFormField,
+    RpFormGroup,
+    RpTable,
+    fmtDateTime,
+} from '@/components/rolexpanel'
+import type { RpColumn } from '@/components/rolexpanel'
 
-const { Title, Text } = Typography
+/** The staff endpoint returns the full user record; only some fields are typed in the service. */
+type StaffRow = StaffUser & { upline?: string | null; master?: string | null }
 
-type OperatorRole = 'Sub-Admin' | 'Settlement Manager' | 'Customer Support' | 'Audit Operator'
+type ListRow = StaffRow & { totalClients: number; todayClients: number }
 
-interface ExtraUser {
-    id: number
-    username: string
-    name: string
-    role: string
-    assigned_portals: string[]
-    status: 'Active' | 'Suspended'
-    created_at: string
-}
+/** Roles offered on the Add form, with the value stored by the API. */
+const CREATE_ROLES = [
+    { label: 'Deposit Manager', value: 'deposit_manager' },
+    { label: 'Withdraw Manager', value: 'withdraw_manager' },
+]
+
+/** Role filter on the lists: each option matches one or more stored role values. */
+const FILTER_ROLES: { label: string; value: string; roles: string[] }[] = [
+    { label: 'Master', value: 'master', roles: ['master', 'supermaster'] },
+    {
+        label: 'Deposit manager',
+        value: 'deposit_manager',
+        roles: ['deposit_manager'],
+    },
+    {
+        label: 'Withdraw manager',
+        value: 'withdraw_manager',
+        roles: ['withdraw_manager'],
+    },
+    { label: 'Site manager', value: 'site_manager', roles: ['site_manager'] },
+    { label: 'Supervisor', value: 'supervisor', roles: ['supervisor'] },
+]
 
 const ROLE_LABELS: Record<string, string> = {
     admin: 'Admin',
     supermaster: 'Super Master',
+    master: 'Master',
     operator: 'Operator',
+    deposit_manager: 'Deposit Manager',
+    withdraw_manager: 'Withdraw Manager',
+    site_manager: 'Site Manager',
+    supervisor: 'Supervisor',
 }
 
-const toExtraUser = (u: StaffUser): ExtraUser => ({
-    id: u.id,
-    username: u.username,
-    name: u.full_name || u.username,
-    role: ROLE_LABELS[u.role] || u.role,
-    assigned_portals: [u.site || 'All Portals'],
-    status: u.is_active ? 'Active' : 'Suspended',
-    created_at: u.created_at ? new Date(u.created_at + 'Z').toLocaleString() : '-',
-})
+const LOGIN_COUNTS = [1, 2, 3, 4, 5, 10, 15, 20]
+
+const normRole = (role?: string | null) =>
+    (role || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[\s-]+/g, '_')
+
+const roleLabel = (role?: string | null) =>
+    ROLE_LABELS[normRole(role)] || (role || '-').replace(/_/g, ' ')
+
+/** Timestamps from the API are UTC without a zone suffix. */
+const utc = (value?: string | null) => {
+    if (!value) return value
+    return /[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value}Z`
+}
+
+const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
 
 const errorText = (err: unknown, fallback: string): string => {
-    const e = err as { response?: { data?: { detail?: string } }; message?: string }
+    const e = err as {
+        response?: { data?: { detail?: string } }
+        message?: string
+    }
     return e?.response?.data?.detail || e?.message || fallback
 }
 
-const ExtraUsersView = () => {
-    const [users, setUsers] = useState<ExtraUser[]>([])
+const warn = (title: string, text: string) =>
+    toast.push(
+        <Notification title={title} type="warning">
+            {text}
+        </Notification>,
+    )
+
+/* ---------- Add user ---------- */
+
+const AddUserForm = () => {
+    const navigate = useNavigate()
+    const [name, setName] = useState('')
+    const [username, setUsername] = useState('')
+    const [password, setPassword] = useState('')
+    const [role, setRole] = useState('')
+    const [contactVisible, setContactVisible] = useState('no')
+    const [logins, setLogins] = useState('1')
+    const [status, setStatus] = useState('')
+    const [creating, setCreating] = useState(false)
+
+    const handleCreate = async () => {
+        if (!username.trim() || !name.trim() || !password) {
+            warn(
+                'Missing Fields',
+                'Please provide username, full name and password.',
+            )
+            return
+        }
+        if (!/^[a-zA-Z0-9]{6,}$/.test(username.trim())) {
+            warn(
+                'Invalid Username',
+                'Username must be alphanumeric and more than 5 letters.',
+            )
+            return
+        }
+        if (password.length < 6) {
+            warn('Weak Password', 'Password must be at least 6 characters.')
+            return
+        }
+        if (!role) {
+            warn('Missing Fields', 'Please select a role.')
+            return
+        }
+        if (!status) {
+            warn('Missing Fields', 'Please select a status.')
+            return
+        }
+
+        setCreating(true)
+        try {
+            const created = await apiCreateUser({
+                username: username.trim(),
+                password,
+                full_name: name.trim(),
+                role,
+            })
+            // New accounts are created active; apply the chosen status.
+            if (status === 'inactive' && created.id !== undefined) {
+                await apiUpdateStaffStatus(Number(created.id), false)
+            }
+            toast.push(
+                <Notification title="User Created" type="success">
+                    User {created.username} added.
+                    {status === 'active' ? ' They can now sign in.' : ''}
+                </Notification>,
+            )
+            navigate(status === 'inactive' ? '/users/inactive' : '/users')
+        } catch (err) {
+            toast.push(
+                <Notification title="Create Failed" type="danger">
+                    {errorText(err, 'Could not create user.')}
+                </Notification>,
+            )
+        } finally {
+            setCreating(false)
+        }
+    }
+
+    return (
+        <RpPage
+            title="Users"
+            crumbs={[{ label: 'List', to: '/users' }, { label: 'Add' }]}
+        >
+            <RpFormCard
+                title="Add"
+                small="User"
+                submitting={creating}
+                onSubmit={handleCreate}
+                raw
+            >
+                <RpFormGroup>
+                    <div className="rp-row">
+                        <RpFormField label="Name">
+                            <input
+                                className="rp-input"
+                                placeholder="Enter name"
+                                value={name}
+                                onChange={(e) => setName(e.target.value)}
+                            />
+                        </RpFormField>
+                        <RpFormField
+                            label="Username"
+                            hint="(Must be contains alphanumeric and more than 5 letters)"
+                        >
+                            <input
+                                className="rp-input"
+                                placeholder="Enter Username"
+                                value={username}
+                                autoComplete="off"
+                                onChange={(e) => setUsername(e.target.value)}
+                            />
+                        </RpFormField>
+                    </div>
+                </RpFormGroup>
+                <RpFormGroup>
+                    <div className="rp-row">
+                        <RpFormField
+                            label="Password"
+                            hint="(Must be more than 6 letters)"
+                        >
+                            <input
+                                type="password"
+                                className="rp-input"
+                                placeholder="Enter Password"
+                                value={password}
+                                autoComplete="new-password"
+                                onChange={(e) => setPassword(e.target.value)}
+                            />
+                        </RpFormField>
+                        <RpFormField label="Role">
+                            <select
+                                className="rp-input"
+                                value={role}
+                                onChange={(e) => setRole(e.target.value)}
+                            >
+                                <option value="">--Select role--</option>
+                                {CREATE_ROLES.map((r) => (
+                                    <option key={r.value} value={r.value}>
+                                        {r.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </RpFormField>
+                        <RpFormField label="Is Contact Visible?">
+                            <select
+                                className="rp-input"
+                                value={contactVisible}
+                                onChange={(e) =>
+                                    setContactVisible(e.target.value)
+                                }
+                            >
+                                <option value="no">No</option>
+                                <option value="yes">Yes</option>
+                            </select>
+                        </RpFormField>
+                        <RpFormField label="No of logins">
+                            <select
+                                className="rp-input"
+                                value={logins}
+                                onChange={(e) => setLogins(e.target.value)}
+                            >
+                                {LOGIN_COUNTS.map((n) => (
+                                    <option key={n} value={String(n)}>
+                                        {n}
+                                    </option>
+                                ))}
+                            </select>
+                        </RpFormField>
+                        <RpFormField label="Status">
+                            <select
+                                className="rp-input"
+                                value={status}
+                                onChange={(e) => setStatus(e.target.value)}
+                            >
+                                <option value="">--Select status--</option>
+                                <option value="active">Active</option>
+                                <option value="inactive">Inactive</option>
+                            </select>
+                        </RpFormField>
+                    </div>
+                </RpFormGroup>
+            </RpFormCard>
+        </RpPage>
+    )
+}
+
+/* ---------- Active / inactive lists ---------- */
+
+const UserList = ({ inactive }: { inactive: boolean }) => {
+    const [users, setUsers] = useState<StaffRow[]>([])
+    const [clientCounts, setClientCounts] = useState<
+        Record<string, { total: number; today: number }>
+    >({})
     const [loading, setLoading] = useState(true)
-    const [isCreating, setIsCreating] = useState(false)
     const [togglingId, setTogglingId] = useState<number | null>(null)
-    const [searchTerm, setSearchTerm] = useState('')
-    const [isAddModalOpen, setIsAddModalOpen] = useState(false)
+    const [roleDraft, setRoleDraft] = useState('')
+    const [roleFilter, setRoleFilter] = useState('')
 
     const loadUsers = async () => {
         setLoading(true)
         try {
             const staff = await apiGetStaff()
-            setUsers(staff.map(toExtraUser))
+            setUsers(staff as StaffRow[])
         } catch (err) {
             toast.push(
-                <Notification title="Could not load operators" type="danger">
+                <Notification title="Could not load users" type="danger">
                     {errorText(err, 'Please try again.')}
-                </Notification>
+                </Notification>,
             )
         } finally {
             setLoading(false)
+        }
+
+        // Client counts per parent account; the columns stay at 0 if this fails.
+        try {
+            const clients = await apiGetUsers()
+            const today = new Date()
+            const counts: Record<string, { total: number; today: number }> = {}
+            clients.forEach((c) => {
+                const parents = new Set(
+                    [c.master, c.upline]
+                        .filter(Boolean)
+                        .map((p) => String(p).toLowerCase()),
+                )
+                const created = c.created_at
+                    ? new Date(utc(c.created_at) as string)
+                    : null
+                const isToday = Boolean(
+                    created &&
+                        !Number.isNaN(created.getTime()) &&
+                        sameDay(created, today),
+                )
+                parents.forEach((p) => {
+                    counts[p] = counts[p] || { total: 0, today: 0 }
+                    counts[p].total += 1
+                    if (isToday) counts[p].today += 1
+                })
+            })
+            setClientCounts(counts)
+        } catch {
+            setClientCounts({})
         }
     }
 
@@ -80,301 +339,125 @@ const ExtraUsersView = () => {
         loadUsers()
     }, [])
 
-    // Form fields
-    const [newUsername, setNewUsername] = useState('')
-    const [newName, setNewName] = useState('')
-    const [newPassword, setNewPassword] = useState('')
-    const [newRole, setNewRole] = useState<OperatorRole>('Settlement Manager')
-    const [newPortals, setNewPortals] = useState('All Portals')
-
-    const query = searchTerm.trim().toLowerCase()
-    const filteredUsers = users.filter(
-        (u) =>
-            u.username.toLowerCase().includes(query) ||
-            u.name.toLowerCase().includes(query) ||
-            u.role.toLowerCase().includes(query)
-    )
-
-    const handleToggleStatus = async (user: ExtraUser) => {
-        const activate = user.status !== 'Active'
+    const handleToggleStatus = async (user: StaffRow) => {
+        const activate = !user.is_active
         setTogglingId(user.id)
         try {
             const updated = await apiUpdateStaffStatus(user.id, activate)
-            setUsers((prev) => prev.map((u) => (u.id === user.id ? toExtraUser(updated) : u)))
+            setUsers((prev) =>
+                prev.map((u) => (u.id === user.id ? { ...u, ...updated } : u)),
+            )
             toast.push(
                 <Notification title="Status Changed" type="info">
-                    User {user.username} marked as {activate ? 'Active' : 'Suspended'}.
-                </Notification>
+                    User {user.username} marked as{' '}
+                    {activate ? 'Active' : 'Inactive'}.
+                </Notification>,
             )
         } catch (err) {
             toast.push(
                 <Notification title="Status Change Failed" type="danger">
                     {errorText(err, 'Could not update status.')}
-                </Notification>
+                </Notification>,
             )
         } finally {
             setTogglingId(null)
         }
     }
 
-    const handleCreateUser = async (e?: React.FormEvent) => {
-        if (e) e.preventDefault()
-        if (!newUsername.trim() || !newName.trim() || !newPassword) {
-            toast.push(
-                <Notification title="Missing Fields" type="warning">
-                    Please provide username, full name and password.
-                </Notification>
-            )
-            return
-        }
-        if (newPassword.length < 6) {
-            toast.push(
-                <Notification title="Weak Password" type="warning">
-                    Password must be at least 6 characters.
-                </Notification>
-            )
-            return
-        }
+    const filterRoles = FILTER_ROLES.find((r) => r.value === roleFilter)?.roles
+    const rows: ListRow[] = users
+        .filter((u) => (inactive ? !u.is_active : u.is_active))
+        .filter((u) => !filterRoles || filterRoles.includes(normRole(u.role)))
+        .map((u) => {
+            const counts = clientCounts[(u.username || '').toLowerCase()]
+            return {
+                ...u,
+                totalClients: counts?.total ?? 0,
+                todayClients: counts?.today ?? 0,
+            }
+        })
 
-        setIsCreating(true)
-        try {
-            const created = await apiCreateUser({
-                username: newUsername.trim(),
-                password: newPassword,
-                full_name: newName.trim(),
-                role: newRole,
-                site: newPortals,
-            })
-            setUsers((prev) => [toExtraUser(created as unknown as StaffUser), ...prev])
-            toast.push(
-                <Notification title="User Created" type="success">
-                    Extra administrative user {created.username} added. They can now sign in.
-                </Notification>
-            )
-            setIsAddModalOpen(false)
-            setNewUsername('')
-            setNewName('')
-            setNewPassword('')
-        } catch (err) {
-            toast.push(
-                <Notification title="Create Failed" type="danger">
-                    {errorText(err, 'Could not create user.')}
-                </Notification>
-            )
-        } finally {
-            setIsCreating(false)
-        }
-    }
+    const columns: RpColumn<ListRow>[] = [
+        { key: 'id', title: 'ID', render: (u) => u.id },
+        { key: 'username', title: 'Username', render: (u) => u.username },
+        { key: 'parent', title: 'Parent', render: (u) => u.upline || '-' },
+        { key: 'total', title: 'Total clients', render: (u) => u.totalClients },
+        {
+            key: 'today',
+            title: "Today's clients",
+            render: (u) => u.todayClients,
+        },
+        {
+            key: 'created',
+            title: 'Created On',
+            render: (u) => fmtDateTime(utc(u.created_at)),
+        },
+        { key: 'role', title: 'Role', render: (u) => roleLabel(u.role) },
+        // No lock flag in the API yet
+        { key: 'lock', title: 'User lock', render: () => '-' },
+        {
+            key: 'action',
+            title: 'Action',
+            render: (u) => (
+                <button
+                    type="button"
+                    className={`rp-btn rp-btn-sm ${u.is_active ? 'rp-btn-danger' : 'rp-btn-success'}`}
+                    disabled={togglingId === u.id}
+                    onClick={() => handleToggleStatus(u)}
+                >
+                    {u.is_active ? 'Deactivate' : 'Activate'}
+                </button>
+            ),
+        },
+    ]
 
     return (
-        <div className="space-y-4 w-full">
-            {/* Top Sober Ant Design Header */}
-            <div className="panel px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div>
-                    <Breadcrumb
-                        items={[
-                            { title: <Link to="/home">Home</Link> },
-                            { title: 'Administration' },
-                            { title: 'Extra Users' },
-                        ]}
-                        className="text-xs mb-1"
-                    />
-                    <div className="flex items-center gap-2">
-                        <Title level={4} style={{ margin: 0, fontSize: '18px' }}>
-                            Extra Users & Sub-Administrators
-                        </Title>
-                        <Tag color="cyan">Staff</Tag>
-                    </div>
-                    <Text type="secondary" className="text-xs">
-                        Assign delegated operators, settlement managers, and restricted portal administrators.
-                    </Text>
-                </div>
-
-                <Space wrap>
-                    <Button
-                        type="primary"
-                        icon={<PlusOutlined />}
-                        onClick={() => setIsAddModalOpen(true)}
-                    >
-                        Add Operator
-                    </Button>
-                </Space>
-            </div>
-
-            {/* Search Filter Card */}
-            <Card size="small" className="border border-line">
-                <div className="max-w-md">
-                    <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                        Search Operator
-                    </label>
-                    <Input
-                        placeholder="Search by username, name, or role..."
-                        prefix={<SearchOutlined className="text-ink-3" />}
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        allowClear
-                    />
-                </div>
-            </Card>
-
-            {/* Users Table Card */}
-            <Card size="small" bodyStyle={{ padding: 0 }} className="border border-line overflow-hidden">
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs border-collapse">
-                        <thead className="bg-surface-2 text-[11px] font-bold text-ink-2 uppercase tracking-wider border-b border-line">
-                            <tr>
-                                <th className="py-2.5 px-3">NO</th>
-                                <th className="py-2.5 px-3">USERNAME</th>
-                                <th className="py-2.5 px-3">FULL NAME</th>
-                                <th className="py-2.5 px-3">DELEGATED ROLE</th>
-                                <th className="py-2.5 px-3">ASSIGNED PORTALS</th>
-                                <th className="py-2.5 px-3 text-center">STATUS</th>
-                                <th className="py-2.5 px-3">REGISTERED AT</th>
-                                <th className="py-2.5 px-3 text-center">ACTION</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-line">
-                            {filteredUsers.length === 0 ? (
-                                <tr>
-                                    <td colSpan={8} className="py-10 text-center text-ink-3 font-medium">
-                                        {loading ? 'Loading operators…' : 'No Operators Found'}
-                                    </td>
-                                </tr>
-                            ) : (
-                                filteredUsers.map((u, idx) => (
-                                    <tr key={u.id} className="hover:bg-surface-hover transition-colors">
-                                        <td className="py-2.5 px-3 font-semibold text-ink-3">{idx + 1}</td>
-                                        <td className="py-2.5 px-3 font-mono font-bold text-ink">
-                                            {u.username}
-                                        </td>
-                                        <td className="py-2.5 px-3 font-semibold text-ink">
-                                            {u.name}
-                                        </td>
-                                        <td className="py-2.5 px-3">
-                                            <Tag color={u.role === 'Sub-Admin' ? 'purple' : 'blue'}>
-                                                {u.role}
-                                            </Tag>
-                                        </td>
-                                        <td className="py-2.5 px-3">
-                                            <Space wrap size={[4, 4]}>
-                                                {u.assigned_portals.map((p, i) => (
-                                                    <Tag key={i} color="cyan">{p}</Tag>
-                                                ))}
-                                            </Space>
-                                        </td>
-                                        <td className="py-2.5 px-3 text-center">
-                                            <Tag color={u.status === 'Active' ? 'success' : 'error'}>
-                                                {u.status}
-                                            </Tag>
-                                        </td>
-                                        <td className="py-2.5 px-3 text-ink-3 text-[11px] whitespace-nowrap">
-                                            {u.created_at}
-                                        </td>
-                                        <td className="py-2.5 px-3 text-center">
-                                            <Button
-                                                size="small"
-                                                danger={u.status === 'Active'}
-                                                loading={togglingId === u.id}
-                                                onClick={() => handleToggleStatus(u)}
-                                            >
-                                                {u.status === 'Active' ? 'Suspend' : 'Activate'}
-                                            </Button>
-                                        </td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-
-                <div className="px-4 py-2.5 bg-surface-2 border-t border-line flex items-center justify-between text-xs text-ink-3">
-                    <span>Showing <strong>1</strong> to <strong>{filteredUsers.length}</strong> operators</span>
-                    <span className="font-medium text-ink-3">Rolex RBAC Security</span>
-                </div>
-            </Card>
-
-            {/* Create Operator Modal */}
-            <Modal
-                title="Create Delegated Operator"
-                open={isAddModalOpen}
-                onCancel={() => setIsAddModalOpen(false)}
-                onOk={() => handleCreateUser()}
-                okText="Create User"
-                confirmLoading={isCreating}
+        <RpPage title="Users" crumbs={[{ label: 'Users' }]}>
+            <RpFilterCard
+                bare
+                onSubmit={() => {
+                    setRoleFilter(roleDraft)
+                    loadUsers()
+                }}
             >
-                <div className="space-y-3 pt-2 text-xs">
-                    <div>
-                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                            Operator Username <span className="text-error">*</span>
-                        </label>
-                        <Input
-                            placeholder="e.g. OP_SETTLEMENT_03"
-                            value={newUsername}
-                            onChange={(e) => setNewUsername(e.target.value)}
-                        />
-                    </div>
+                <RpField label="Role" col="md-3">
+                    <select
+                        className="rp-input"
+                        value={roleDraft}
+                        onChange={(e) => setRoleDraft(e.target.value)}
+                    >
+                        <option value="">Select role</option>
+                        {FILTER_ROLES.map((r) => (
+                            <option key={r.value} value={r.value}>
+                                {r.label}
+                            </option>
+                        ))}
+                    </select>
+                </RpField>
+                <RpFilterButton>Search</RpFilterButton>
+            </RpFilterCard>
 
-                    <div>
-                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                            Full Name <span className="text-error">*</span>
-                        </label>
-                        <Input
-                            placeholder="e.g. Rajesh Kumar"
-                            value={newName}
-                            onChange={(e) => setNewName(e.target.value)}
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                            Password <span className="text-error">*</span>
-                        </label>
-                        <Input.Password
-                            placeholder="Minimum 6 characters"
-                            value={newPassword}
-                            onChange={(e) => setNewPassword(e.target.value)}
-                            autoComplete="new-password"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                            Operator Role
-                        </label>
-                        <Select
-                            value={newRole}
-                            onChange={(val) => setNewRole(val as OperatorRole)}
-                            className="w-full"
-                            options={[
-                                { label: 'Settlement Manager', value: 'Settlement Manager' },
-                                { label: 'Sub-Admin', value: 'Sub-Admin' },
-                                { label: 'Customer Support', value: 'Customer Support' },
-                                { label: 'Audit Operator', value: 'Audit Operator' },
-                            ]}
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                            Assigned Portal
-                        </label>
-                        <Select
-                            value={newPortals}
-                            onChange={(val) => setNewPortals(val)}
-                            className="w-full"
-                            options={[
-                                { label: 'All Portals', value: 'All Portals' },
-                                { label: 'Mastan 247', value: 'Mastan 247' },
-                                { label: 'Mastan365', value: 'Mastan365' },
-                                { label: 'Mastan99', value: 'Mastan99' },
-                                { label: 'Mastanredd', value: 'Mastanredd' },
-                            ]}
-                        />
-                    </div>
-                </div>
-            </Modal>
-        </div>
+            <RpTable<ListRow>
+                dt={false}
+                footerBar
+                columns={columns}
+                rows={rows}
+                loading={loading}
+                rowKey={(u) => u.id}
+            />
+        </RpPage>
     )
+}
+
+/* ---------- screen picker ---------- */
+
+const ExtraUsersView = () => {
+    const { pathname } = useLocation()
+    const path = pathname.replace(/\/+$/, '')
+
+    if (path === '/users/create') return <AddUserForm />
+    if (path === '/users/inactive') return <UserList key="inactive" inactive />
+    return <UserList key="active" inactive={false} />
 }
 
 export default ExtraUsersView

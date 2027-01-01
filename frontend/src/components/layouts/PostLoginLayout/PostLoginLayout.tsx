@@ -22,9 +22,7 @@ interface PostLoginLayoutProps extends CommonProps {
 }
 
 const layouts: Layouts = {
-    [LAYOUT_COLLAPSIBLE_SIDE]: lazy(
-        () => import('./components/CollapsibleSide'),
-    ),
+    [LAYOUT_COLLAPSIBLE_SIDE]: lazy(() => import('./components/RolexPanel')),
     [LAYOUT_STACKED_SIDE]: lazy(() => import('./components/StackedSide')),
     [LAYOUT_TOP_BAR_CLASSIC]: lazy(() => import('./components/TopBarClassic')),
     [LAYOUT_FRAMELESS_SIDE]: lazy(() => import('./components/FrameLessSide')),

@@ -1,24 +1,5 @@
 @import "./assets/styles/app.css";
 
-/* Subtle scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--line-strong);
-  border-radius: 9999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--ink-3);
-}
-
 /* Smooth light/dark switch for the main chrome */
 .app-layout-collapsible-side,
 .side-nav,

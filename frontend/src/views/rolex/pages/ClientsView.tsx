@@ -1,36 +1,58 @@
 import { useState, useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import {
-    Card,
-    Button,
-    Input,
-    Select,
-    Tag,
-    Modal,
-    Space,
-    Breadcrumb,
-    Typography,
-    Row,
-    Col,
-    Statistic,
-} from 'antd'
-import {
-    ReloadOutlined,
-    PlusOutlined,
-    SearchOutlined,
-    FileTextOutlined,
-    CreditCardOutlined,
-    DollarOutlined,
-} from '@ant-design/icons'
+import { useNavigate } from 'react-router-dom'
 import toast from '@/components/ui/toast'
 import Notification from '@/components/ui/Notification'
 import { apiGetUsers } from '@/services/AuthService'
 import { apiGetPortals } from '@/services/GlobalSearchService'
 import ManualTransactionModal from '../components/ManualTransactionModal'
+import {
+    RpPage,
+    RpFilterCard,
+    RpField,
+    RpFilterButton,
+    RpTable,
+    fmtDateTime,
+} from '@/components/rolexpanel'
+import type { RpColumn } from '@/components/rolexpanel'
 import type { User } from '@/@types/auth'
 import type { DomainPortal } from '@/@types/globalSearch'
 
-const { Title, Text } = Typography
+const capitalise = (s?: string | null) =>
+    s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : '-'
+
+/** "MASTAN99M(MASTAN99)" -> "Mastan99m" */
+const portalUser = (p: DomainPortal) =>
+    capitalise((p.domain_title || p.domain_key || '').split('(')[0].trim())
+
+/** Keep only the last 5 digits: "*****43210" */
+const maskMobile = (mobile?: string | null) => {
+    const m = (mobile || '').trim()
+    if (!m || m === '-') return '-'
+    return m.length > 5 ? `*****${m.slice(-5)}` : m
+}
+
+const clientId = (c: User) => c.client_id ?? c.id
+
+/** Text box that becomes a date picker while focused or filled. */
+const DateTextInput = ({
+    value,
+    onChange,
+}: {
+    value: string
+    onChange: (v: string) => void
+}) => {
+    const [focused, setFocused] = useState(false)
+    return (
+        <input
+            className="rp-input"
+            type={focused || value ? 'date' : 'text'}
+            value={value}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            onChange={(e) => onChange(e.target.value)}
+        />
+    )
+}
 
 const ClientsView = () => {
     const navigate = useNavigate()
@@ -48,56 +70,54 @@ const ClientsView = () => {
     const [selectedSource, setSelectedSource] = useState<string>('')
     const [depositCountFilter, setDepositCountFilter] = useState<string>('')
 
-    // Action Modals State
-    const [actionModalType, setActionModalType] = useState<'statement' | 'deposit' | 'withdraw' | null>(null)
+    // Manual deposit / withdraw modal
+    const [actionModalType, setActionModalType] = useState<
+        'deposit' | 'withdraw' | null
+    >(null)
     const [activeClient, setActiveClient] = useState<User | null>(null)
 
     // Load clients with current filter values
-    const fetchClients = async (overrideParams?: Record<string, any>) => {
+    const fetchClients = async (overrideParams?: Record<string, unknown>) => {
         setLoading(true)
         try {
-            const params: Record<string, any> = overrideParams || {
+            const params: Record<string, unknown> = overrideParams || {
                 domain: selectedDomain || undefined,
                 username: usernameFilter.trim() || undefined,
                 source: selectedSource || undefined,
-                deposit_count: depositCountFilter ? parseInt(depositCountFilter, 10) : undefined,
+                deposit_count: depositCountFilter
+                    ? parseInt(depositCountFilter, 10)
+                    : undefined,
                 start_date: startDate || undefined,
                 end_date: endDate || undefined,
             }
             const data = await apiGetUsers(params)
             setClients(data)
-        } catch (err) {
+        } catch {
             toast.push(
                 <Notification type="danger" title="Error">
                     Failed to fetch dynamic clients list
-                </Notification>
+                </Notification>,
             )
         } finally {
             setLoading(false)
         }
     }
 
-    // Load initial portals for domain dropdown
+    // Load portals for the domain dropdown, then the clients
     useEffect(() => {
         const loadInitialData = async () => {
             try {
                 const portalData = await apiGetPortals()
                 setPortals(portalData)
-            } catch (e) {
+            } catch {
                 // Ignore
             }
             fetchClients()
         }
         loadInitialData()
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
-    // Search filter submit
-    const handleSearch = (e?: React.FormEvent) => {
-        if (e) e.preventDefault()
-        fetchClients()
-    }
-
-    // Reset filters
     const handleReset = () => {
         setSelectedDomain('')
         setUsernameFilter('')
@@ -108,381 +128,222 @@ const ClientsView = () => {
         fetchClients({})
     }
 
-    // Open Action Modal
-    const handleOpenAction = (type: 'statement' | 'deposit' | 'withdraw', client: User) => {
+    const openManual = (type: 'deposit' | 'withdraw', client: User) => {
         setActiveClient(client)
         setActionModalType(type)
     }
 
-    // Compute KPI metrics for summary badges
-    const totalClientsCount = clients.length
-    const activeClientsCount = clients.filter((c) => c.is_active !== false).length
-    const totalBalanceSum = clients.reduce((acc, c) => acc + (c.balance || 0), 0)
-    const signupClientsCount = clients.filter((c) => c.source?.toLowerCase() === 'signup').length
+    const historyQuery = (c: User) =>
+        `client_id=${encodeURIComponent(String(clientId(c) ?? ''))}&username=${encodeURIComponent(c.username || '')}`
+
+    const columns: RpColumn<User>[] = [
+        { key: 'no', title: 'No', render: (_c, i) => i + 1 },
+        {
+            key: 'id',
+            title: 'ID',
+            render: (c) => clientId(c) ?? '-',
+            sortValue: (c) => Number(clientId(c)) || 0,
+        },
+        {
+            key: 'username',
+            title: 'Username',
+            render: (c) => c.username || '-',
+            sortValue: (c) => c.username,
+        },
+        {
+            key: 'master',
+            title: 'Master',
+            render: (c) => c.master || '-',
+            sortValue: (c) => c.master,
+        },
+        {
+            key: 'mobile',
+            title: 'Mobile',
+            render: (c) => maskMobile(c.mobile),
+            sortValue: (c) => c.mobile,
+        },
+        {
+            key: 'site',
+            title: 'Site',
+            render: (c) => capitalise(c.site),
+            sortValue: (c) => c.site,
+        },
+        {
+            key: 'deposit_count',
+            title: 'Deposit count',
+            render: (c) => c.deposit_count ?? 0,
+            sortValue: (c) => c.deposit_count ?? 0,
+        },
+        {
+            key: 'source',
+            title: 'Source',
+            render: (c) => c.source || '-',
+            sortValue: (c) => c.source,
+        },
+        {
+            key: 'status',
+            title: 'Status',
+            render: (c) =>
+                c.is_active !== false ? (
+                    <button
+                        type="button"
+                        className="rp-btn rp-btn-sm rp-btn-success"
+                    >
+                        Active
+                    </button>
+                ) : (
+                    <button
+                        type="button"
+                        className="rp-btn rp-btn-sm rp-btn-danger"
+                    >
+                        Inactive
+                    </button>
+                ),
+            sortValue: (c) => (c.is_active !== false ? 1 : 0),
+        },
+        {
+            key: 'created',
+            title: 'Created On',
+            render: (c) =>
+                c.created_at ? fmtDateTime(c.created_at) : c.created_on || '-',
+            sortValue: (c) => c.created_at || '',
+        },
+        {
+            key: 'action',
+            title: 'Action',
+            render: (c) => (
+                <>
+                    <button
+                        type="button"
+                        className="rp-btn rp-btn-pill rp-btn-statement"
+                        onClick={() =>
+                            navigate(
+                                `/statement?user=${encodeURIComponent(c.username || '')}`,
+                            )
+                        }
+                    >
+                        A/C Statement
+                    </button>{' '}
+                    <button
+                        type="button"
+                        className="rp-btn rp-btn-sm rp-btn-success"
+                        onClick={() =>
+                            navigate(`/deposits/history?${historyQuery(c)}`)
+                        }
+                    >
+                        Deposit history
+                    </button>{' '}
+                    <button
+                        type="button"
+                        className="rp-btn rp-btn-sm rp-btn-warning"
+                        onClick={() =>
+                            navigate(`/withdrawals/history?${historyQuery(c)}`)
+                        }
+                    >
+                        Withdraw history
+                    </button>{' '}
+                    <button
+                        type="button"
+                        className="rp-btn rp-btn-sm rp-btn-info"
+                        onClick={() => openManual('deposit', c)}
+                    >
+                        Manual deposit
+                    </button>{' '}
+                    <button
+                        type="button"
+                        className="rp-btn rp-btn-sm rp-btn-danger"
+                        onClick={() => openManual('withdraw', c)}
+                    >
+                        Manual withdraw
+                    </button>
+                </>
+            ),
+        },
+    ]
 
     return (
-        <div className="space-y-4 w-full">
-            {/* Top Sober Ant Design Header */}
-            <div className="panel px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div>
-                    <Breadcrumb
-                        items={[
-                            { title: <Link to="/home">Home</Link> },
-                            { title: 'Clients' },
-                            { title: 'Client Directory' },
-                        ]}
-                        className="text-xs mb-1"
+        <RpPage title="Clients" crumbs={[{ label: 'Clients' }]}>
+            <RpFilterCard onSubmit={() => fetchClients()}>
+                <RpField label="Domain" col="md-2">
+                    <select
+                        className="rp-input rp-select2"
+                        value={selectedDomain}
+                        onChange={(e) => setSelectedDomain(e.target.value)}
+                    >
+                        <option value="">Select domain</option>
+                        {portals.map((p) => (
+                            <option key={p.id} value={p.domain_url}>
+                                {`${portalUser(p)}(${p.domain_url})`}
+                            </option>
+                        ))}
+                    </select>
+                </RpField>
+                <RpField label="Username" col="md-3">
+                    <input
+                        className="rp-input"
+                        type="text"
+                        value={usernameFilter}
+                        onChange={(e) => setUsernameFilter(e.target.value)}
                     />
-                    <div className="flex items-center gap-2">
-                        <Title level={4} style={{ margin: 0, fontSize: '18px' }}>
-                            Client Directory
-                        </Title>
-                        <Tag color="purple">Directory</Tag>
-                    </div>
-                    <Text type="secondary" className="text-xs">
-                        Real-time exchange accounts, player master mapping, and transaction history
-                    </Text>
-                </div>
-
-                <Space wrap>
-                    <Button
-                        type="primary"
-                        icon={<PlusOutlined />}
-                        onClick={() => navigate('/clients/add')}
+                </RpField>
+                <RpField group label="Start date" col="md-3">
+                    <DateTextInput value={startDate} onChange={setStartDate} />
+                </RpField>
+                <RpField group label="End date" col="md-3">
+                    <DateTextInput value={endDate} onChange={setEndDate} />
+                </RpField>
+                <RpField label="Source" col="md-2">
+                    <select
+                        className="rp-input"
+                        value={selectedSource}
+                        onChange={(e) => setSelectedSource(e.target.value)}
                     >
-                        Add Client
-                    </Button>
-                    <Button
-                        icon={<ReloadOutlined className={loading ? 'animate-spin' : ''} />}
-                        onClick={() => fetchClients()}
-                    >
-                        Refresh
-                    </Button>
-                </Space>
-            </div>
+                        <option value="">Select source</option>
+                        <option value="Signup">Signup</option>
+                        <option value="Branch">Branch</option>
+                        <option value="Manual">Manual</option>
+                        <option value="Wallet">Wallet</option>
+                    </select>
+                </RpField>
+                <RpField label="Deposit Count" col="md-2">
+                    <input
+                        className="rp-input"
+                        type="number"
+                        min={0}
+                        value={depositCountFilter}
+                        onChange={(e) => setDepositCountFilter(e.target.value)}
+                    />
+                </RpField>
+                <RpFilterButton col="md-2" disabled={loading}>
+                    Search
+                </RpFilterButton>
+                <RpFilterButton
+                    link
+                    col="md-2"
+                    type="button"
+                    onClick={handleReset}
+                >
+                    Reset
+                </RpFilterButton>
+            </RpFilterCard>
 
-            {/* KPI Summary Strip */}
-            <Row gutter={[12, 12]}>
-                <Col xs={12} sm={6}>
-                    <Card size="small" className="border border-line">
-                        <Statistic
-                            title={<span className="text-xs uppercase text-ink-3 font-medium">Total Clients</span>}
-                            value={totalClientsCount}
-                            valueStyle={{ fontSize: '18px', fontWeight: 600, color: 'var(--ink)' }}
-                        />
-                    </Card>
-                </Col>
-                <Col xs={12} sm={6}>
-                    <Card size="small" className="border border-line">
-                        <Statistic
-                            title={<span className="text-xs uppercase text-ink-3 font-medium">Active Accounts</span>}
-                            value={activeClientsCount}
-                            valueStyle={{ fontSize: '18px', fontWeight: 600, color: 'var(--success)' }}
-                            suffix={<span className="text-xs font-normal text-ink-3">Live</span>}
-                        />
-                    </Card>
-                </Col>
-                <Col xs={12} sm={6}>
-                    <Card size="small" className="border border-line">
-                        <Statistic
-                            title={<span className="text-xs uppercase text-ink-3 font-medium">Cumulative Balance</span>}
-                            value={totalBalanceSum}
-                            prefix="₹"
-                            valueStyle={{ fontSize: '18px', fontWeight: 600, color: 'var(--primary)' }}
-                        />
-                    </Card>
-                </Col>
-                <Col xs={12} sm={6}>
-                    <Card size="small" className="border border-line">
-                        <Statistic
-                            title={<span className="text-xs uppercase text-ink-3 font-medium">Direct Signups</span>}
-                            value={signupClientsCount}
-                            valueStyle={{ fontSize: '18px', fontWeight: 600, color: 'var(--tag-purple)' }}
-                        />
-                    </Card>
-                </Col>
-            </Row>
-
-            {/* Filter Card */}
-            <Card size="small" className="border border-line">
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 items-end">
-                    <div>
-                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                            Domain
-                        </label>
-                        <Select
-                            value={selectedDomain || ''}
-                            onChange={(val) => setSelectedDomain(val)}
-                            className="w-full"
-                            options={[
-                                { label: 'All Domains', value: '' },
-                                ...portals.map((p) => ({
-                                    label: p.domain_title,
-                                    value: p.domain_url,
-                                })),
-                            ]}
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                            Username
-                        </label>
-                        <Input
-                            placeholder="Username"
-                            value={usernameFilter}
-                            onChange={(e) => setUsernameFilter(e.target.value)}
-                            onPressEnter={() => handleSearch()}
-                            allowClear
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                            Start Date
-                        </label>
-                        <Input
-                            type="date"
-                            value={startDate}
-                            onChange={(e) => setStartDate(e.target.value)}
-                            className="w-full min-w-[150px]"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                            End Date
-                        </label>
-                        <Input
-                            type="date"
-                            value={endDate}
-                            onChange={(e) => setEndDate(e.target.value)}
-                            className="w-full min-w-[150px]"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                            Source
-                        </label>
-                        <Select
-                            value={selectedSource || ''}
-                            onChange={(val) => setSelectedSource(val)}
-                            className="w-full"
-                            options={[
-                                { label: 'All Sources', value: '' },
-                                { label: 'Signup', value: 'Signup' },
-                                { label: 'Manual', value: 'Manual' },
-                            ]}
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                            Deposit Count
-                        </label>
-                        <Input
-                            type="number"
-                            placeholder="e.g. 5"
-                            value={depositCountFilter}
-                            onChange={(e) => setDepositCountFilter(e.target.value)}
-                            onPressEnter={() => handleSearch()}
-                            allowClear
-                        />
-                    </div>
-
-                    <div className="flex gap-2">
-                        <Button
-                            type="primary"
-                            icon={<SearchOutlined />}
-                            onClick={() => handleSearch()}
-                            className="flex-1"
-                            loading={loading}
-                        >
-                            Filter
-                        </Button>
-                        <Button onClick={handleReset}>
-                            Reset
-                        </Button>
-                    </div>
-                </div>
-            </Card>
-
-            {/* Clients Table Card */}
-            <Card size="small" bodyStyle={{ padding: 0 }} className="border border-line overflow-hidden">
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs border-collapse">
-                        <thead className="bg-surface-2 text-[11px] font-bold text-ink-2 uppercase tracking-wider border-b border-line">
-                            <tr>
-                                <th className="py-2.5 px-3 w-10 text-center">NO</th>
-                                <th className="py-2.5 px-3">DOMAIN / SITE</th>
-                                <th className="py-2.5 px-3">MASTER</th>
-                                <th className="py-2.5 px-3">CLIENT ID</th>
-                                <th className="py-2.5 px-3">USERNAME</th>
-                                <th className="py-2.5 px-3 text-right">BALANCE</th>
-                                <th className="py-2.5 px-3 text-center">DEPOSITS</th>
-                                <th className="py-2.5 px-3 text-center">SOURCE</th>
-                                <th className="py-2.5 px-3 text-center">STATUS</th>
-                                <th className="py-2.5 px-3">CREATED AT</th>
-                                <th className="py-2.5 px-3 text-center min-w-[280px]">QUICK ACTION</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-line">
-                            {loading ? (
-                                <tr>
-                                    <td colSpan={11} className="py-10 text-center text-ink-3 font-medium">
-                                        Loading clients...
-                                    </td>
-                                </tr>
-                            ) : clients.length === 0 ? (
-                                <tr>
-                                    <td colSpan={11} className="py-10 text-center text-ink-3 font-medium">
-                                        No Data Available In Table
-                                    </td>
-                                </tr>
-                            ) : (
-                                clients.map((client, index) => (
-                                    <tr
-                                        key={client.id || index}
-                                        className="hover:bg-surface-hover transition-colors"
-                                    >
-                                        <td className="py-2.5 px-3 text-center text-ink-3 font-semibold text-[11px]">
-                                            {index + 1}
-                                        </td>
-                                        <td className="py-2.5 px-3">
-                                            <Tag color="cyan">{client.site || client.master || 'Mastan365'}</Tag>
-                                        </td>
-                                        <td className="py-2.5 px-3 text-ink-3 font-mono text-[11px]">
-                                            {client.master || 'mastan365.com'}
-                                        </td>
-                                        <td className="py-2.5 px-3 font-mono font-medium text-ink-2">
-                                            #{client.client_id || 2619000 + (client.id as number)}
-                                        </td>
-                                        <td className="py-2.5 px-3 font-bold text-ink">
-                                            {client.username}
-                                        </td>
-                                        <td className="py-2.5 px-3 text-right font-bold text-ink">
-                                            ₹{(client.balance || 0).toLocaleString()}
-                                        </td>
-                                        <td className="py-2.5 px-3 text-center">
-                                            <span className="font-semibold text-primary">
-                                                {client.deposit_count || 0}
-                                            </span>
-                                        </td>
-                                        <td className="py-2.5 px-3 text-center">
-                                            <Tag color={client.source === 'Signup' ? 'blue' : 'default'}>
-                                                {client.source || 'Manual'}
-                                            </Tag>
-                                        </td>
-                                        <td className="py-2.5 px-3 text-center">
-                                            <Tag color={client.is_active !== false ? 'success' : 'error'}>
-                                                {client.is_active !== false ? 'Active' : 'Disabled'}
-                                            </Tag>
-                                        </td>
-                                        <td className="py-2.5 px-3 text-ink-3 text-[11px] whitespace-nowrap">
-                                            {client.created_on || client.created_at || '—'}
-                                        </td>
-                                        <td className="py-2.5 px-3 text-center">
-                                            <Space size="small">
-                                                <Button
-                                                    size="small"
-                                                    danger
-                                                    icon={<FileTextOutlined />}
-                                                    onClick={() => handleOpenAction('statement', client)}
-                                                >
-                                                    Statement
-                                                </Button>
-                                                <Button
-                                                    size="small"
-                                                    style={{ borderColor: 'var(--primary)', color: 'var(--primary)' }}
-                                                    icon={<CreditCardOutlined />}
-                                                    onClick={() => handleOpenAction('deposit', client)}
-                                                >
-                                                    Deposit
-                                                </Button>
-                                                <Button
-                                                    size="small"
-                                                    style={{ borderColor: 'var(--warning)', color: 'var(--warning)' }}
-                                                    icon={<DollarOutlined />}
-                                                    onClick={() => handleOpenAction('withdraw', client)}
-                                                >
-                                                    Withdraw
-                                                </Button>
-                                            </Space>
-                                        </td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-
-                <div className="px-4 py-2.5 bg-surface-2 border-t border-line flex items-center justify-between text-xs text-ink-3">
-                    <span>Showing <strong>1</strong> to <strong>{clients.length}</strong> entries</span>
-                    <span className="font-medium text-ink-3">Rolex Exchange Live Database</span>
-                </div>
-            </Card>
+            <RpTable
+                footerBar
+                columns={columns}
+                rows={clients}
+                loading={loading}
+                pageSize={50}
+                rowKey={(c, i) => String(c.id ?? i)}
+            />
 
             <ManualTransactionModal
-                open={actionModalType === 'deposit' || actionModalType === 'withdraw'}
+                open={actionModalType !== null}
                 type={actionModalType === 'withdraw' ? 'withdraw' : 'deposit'}
                 client={activeClient}
                 onClose={() => setActionModalType(null)}
                 onSuccess={() => fetchClients()}
             />
-
-            {/* Statement Modal */}
-            <Modal
-                title="Client Action: STATEMENT"
-                open={actionModalType === 'statement'}
-                onCancel={() => setActionModalType(null)}
-                footer={[
-                    <Button key="close" onClick={() => setActionModalType(null)}>
-                        Close
-                    </Button>,
-                    <Button
-                        key="navigate"
-                        type="primary"
-                        onClick={() => {
-                            if (!activeClient) return
-                            setActionModalType(null)
-                            navigate(`/statement?user=${activeClient.username}`)
-                        }}
-                    >
-                        Open Full STATEMENT Page →
-                    </Button>,
-                ]}
-            >
-                {activeClient && (
-                    <div className="space-y-3 pt-2 text-xs">
-                        <div className="bg-surface-2 p-3 rounded border border-line space-y-1.5">
-                            <div className="flex justify-between items-center">
-                                <span className="text-ink-3">Username:</span>
-                                <span className="font-bold text-ink text-sm">{activeClient.username}</span>
-                            </div>
-                            <div className="flex justify-between items-center">
-                                <span className="text-ink-3">Portal:</span>
-                                <Tag color="cyan">{activeClient.site || activeClient.master}</Tag>
-                            </div>
-                            <div className="flex justify-between items-center">
-                                <span className="text-ink-3">Current Balance:</span>
-                                <span className="font-bold text-success">
-                                    ₹{(activeClient.balance || 0).toLocaleString()}
-                                </span>
-                            </div>
-                            <div className="flex justify-between items-center">
-                                <span className="text-ink-3">Deposit Count:</span>
-                                <span className="font-semibold text-ink">{activeClient.deposit_count || 0}</span>
-                            </div>
-                        </div>
-
-                        <div className="p-3 bg-primary-subtle border border-primary-subtle rounded text-primary">
-                            <p>Viewing live statement ledger records for client <strong>{activeClient.username}</strong>.</p>
-                        </div>
-                    </div>
-                )}
-            </Modal>
-        </div>
+        </RpPage>
     )
 }
 

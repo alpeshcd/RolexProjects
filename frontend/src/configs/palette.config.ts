@@ -47,9 +47,10 @@ export type ColorScheme = {
     tint: number
 }
 
-export const DEFAULT_COLOR_SCHEME = 'emerald'
+export const DEFAULT_COLOR_SCHEME = 'teal'
 
 export const colorSchemes: ColorScheme[] = [
+    { key: 'teal', label: 'Teal', primary: { light: '#0e8d84', dark: '#0e8d84' }, neutralHue: 60, tint: 0.35 },
     { key: 'emerald', label: 'Emerald', primary: { light: '#0b6b4d', dark: '#24996f' }, neutralHue: 110, tint: 1 },
     { key: 'blue', label: 'Sapphire', primary: { light: '#1d5fbf', dark: '#3d84e6' }, neutralHue: 215, tint: 1 },
     { key: 'indigo', label: 'Indigo', primary: { light: '#4338ca', dark: '#6b68ef' }, neutralHue: 235, tint: 1 },
