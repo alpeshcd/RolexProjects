@@ -1,130 +1,169 @@
-import { useState, useEffect } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
-import {
-    Card,
-    Tabs,
-    Button,
-    Input,
-    Select,
-    Tag,
-    Modal,
-    Space,
-    Breadcrumb,
-    Typography,
-    Row,
-    Col,
-    Statistic,
-} from 'antd'
-import {
-    ReloadOutlined,
-    PlusOutlined,
-    CheckOutlined,
-    CloseOutlined,
-    SearchOutlined,
-    CopyOutlined,
-    ClockCircleOutlined,
-    CheckCircleOutlined,
-    CloseCircleOutlined,
-    ThunderboltOutlined,
-    StopOutlined,
-} from '@ant-design/icons'
+import { useEffect, useMemo, useState } from 'react'
+import { useLocation } from 'react-router-dom'
+import { FaBan, FaCheck, FaTimes } from 'react-icons/fa'
 import toast from '@/components/ui/toast'
 import Notification from '@/components/ui/Notification'
 import {
     apiGetWithdrawals,
-    apiCreateWithdrawal,
     apiApproveWithdrawal,
     apiRejectWithdrawal,
     apiCancelWithdrawal,
 } from '@/services/WithdrawalsService'
-import ManualTransactionModal from '../components/ManualTransactionModal'
+import { apiGetUsers, apiUpdateUserBalance } from '@/services/AuthService'
+import {
+    RpPage,
+    RpFilterCard,
+    RpField,
+    RpFilterButton,
+    RpFormCard,
+    RpFormField,
+    RpFormGroup,
+    RpTable,
+    RpStatusBadge,
+    RpViewButton,
+    RpModal,
+    fmtDateTime,
+} from '@/components/rolexpanel'
+import type { RpColumn } from '@/components/rolexpanel'
 import type { Withdrawal } from '@/@types/withdrawal'
-import { MdAccountBalance, MdPayments } from 'react-icons/md'
+import type { User } from '@/@types/auth'
+import type { CSSProperties } from 'react'
 
-type TabType = 'pending' | 'history'
-
-// Each tab has its own URL so the sidebar highlights the matching menu item
-const TAB_PATHS: Record<TabType, string> = {
-    pending: '/withdraw',
-    history: '/withdrawals/history',
+/** A withdraw row; a payout proof is shown when the API sends one. */
+type WithdrawalRow = Withdrawal & {
+    proof_url?: string | null
+    proof?: string | null
 }
 
-const { Title, Text } = Typography
+type Screen = 'list' | 'history' | 'manual'
+
+/** A client's withdraw account, taken from the client's earlier withdraw requests. */
+type SavedAccount = {
+    account_name?: string
+    account_no: string
+    ifsc_code?: string
+    bank_name?: string
+}
+
+const screenFor = (pathname: string): Screen => {
+    const path = pathname.toLowerCase()
+    if (path.includes('/manual')) return 'manual'
+    if (path.includes('history')) return 'history'
+    return 'list'
+}
+
+const REJECT_REASONS = [
+    'Account details mismatch / Bank server failure',
+    'Incorrect IFSC Code or Branch details',
+    'Daily withdrawal volume limit exceeded',
+    'Account verification pending',
+    'Client requested cancellation',
+]
+
+const SECONDARY_BTN: CSSProperties = {
+    color: '#fff',
+    background: '#6c757d',
+    borderColor: '#6c757d',
+}
+const MODAL_ERROR: CSSProperties = {
+    marginTop: 8,
+    fontSize: 13,
+    color: '#dc3545',
+}
+const MODAL_LINE: CSSProperties = { margin: '0 0 4px', fontSize: 14 }
+const COPYABLE: CSSProperties = { cursor: 'pointer' }
+
+const formatAmount = (value: number) =>
+    `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+
+const apiError = (err: unknown, fallback: string) => {
+    const detail = (err as { response?: { data?: { detail?: unknown } } })
+        ?.response?.data?.detail
+    return typeof detail === 'string' ? detail : fallback
+}
+
+const proofOf = (w: WithdrawalRow) => w.proof_url || w.proof || ''
+
+const same = (a?: string | null, b?: string | null) =>
+    (a || '').toLowerCase() === (b || '').toLowerCase()
 
 const WithdrawView = () => {
     const location = useLocation()
-    const navigate = useNavigate()
+    const screen = screenFor(location.pathname)
 
-    // Determine initial active tab based on route pathname
-    const getInitialTab = (): TabType => {
-        const path = location.pathname.toLowerCase()
-        if (path.includes('history')) return 'history'
-        return 'pending'
-    }
+    const query = new URLSearchParams(location.search)
+    const queryUsername = query.get('username') || query.get('user') || ''
+    const queryClientId = query.get('client_id') || ''
 
-    const [activeTab, setActiveTab] = useState<TabType>(getInitialTab())
+    // Withdrawals
+    const [withdrawals, setWithdrawals] = useState<WithdrawalRow[]>([])
+    const [loading, setLoading] = useState<boolean>(true)
 
-    // Withdrawals state
-    const [withdrawals, setWithdrawals] = useState<Withdrawal[]>([])
-    const [loadingWithdrawals, setLoadingWithdrawals] = useState<boolean>(true)
+    // Withdraw list filters
+    const [listUser, setListUser] = useState<string>(queryUsername)
+    const [listStatus, setListStatus] = useState<string>('Pending')
+    const [listType, setListType] = useState<string>('Client')
 
-    const queryUser = new URLSearchParams(location.search).get('user') || new URLSearchParams(location.search).get('username') || ''
-
-    // Filter state for Pending Queue
-    const [pendingUserFilter, setPendingUserFilter] = useState<string>(queryUser)
-    const [pendingStatusFilter, setPendingStatusFilter] = useState<string>('Pending')
-    const [pendingTypeFilter, setPendingTypeFilter] = useState<string>('Client')
-
-    // Filter state for Withdraw History
-    const [histDomainFilter, setHistDomainFilter] = useState<string>('')
-    const [histStatusFilter, setHistStatusFilter] = useState<string>('')
-    const [histTypeFilter, setHistTypeFilter] = useState<string>('')
-    const [histUserFilter, setHistUserFilter] = useState<string>(queryUser)
-    const [histUtrFilter, setHistUtrFilter] = useState<string>('')
+    // Withdraw history filters
+    const [histDomain, setHistDomain] = useState<string>('')
+    const [histStatus, setHistStatus] = useState<string>('')
+    const [histType, setHistType] = useState<string>('')
+    const [histUser, setHistUser] = useState<string>(queryUsername)
+    const [histUtr, setHistUtr] = useState<string>('')
     const [startDate, setStartDate] = useState<string>('')
     const [endDate, setEndDate] = useState<string>('')
 
-    // Modal States
-    const [approveModalItem, setApproveModalItem] = useState<Withdrawal | null>(null)
+    // Approve / reject / proof dialogs
+    const [approveItem, setApproveItem] = useState<WithdrawalRow | null>(null)
     const [approvalUtr, setApprovalUtr] = useState<string>('')
+    const [approveError, setApproveError] = useState<string>('')
     const [isApproving, setIsApproving] = useState<boolean>(false)
 
-    const [rejectModalItem, setRejectModalItem] = useState<Withdrawal | null>(null)
-    const [rejectReason, setRejectReason] = useState<string>('Account details mismatch / Bank server failure')
+    const [rejectItem, setRejectItem] = useState<WithdrawalRow | null>(null)
+    const [rejectReason, setRejectReason] = useState<string>(REJECT_REASONS[0])
+    const [rejectError, setRejectError] = useState<string>('')
     const [isRejecting, setIsRejecting] = useState<boolean>(false)
 
-    const [selectedDetailWithdrawal, setSelectedDetailWithdrawal] = useState<Withdrawal | null>(null)
-    const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false)
-    const [isManualOpen, setIsManualOpen] = useState<boolean>(false)
-    const [newUsername, setNewUsername] = useState<string>('')
-    const [newSite, setNewSite] = useState<string>('Mastan365')
-    const [newAmount, setNewAmount] = useState<string>('')
-    const [newAccountName, setNewAccountName] = useState<string>('')
-    const [newAccountNo, setNewAccountNo] = useState<string>('')
-    const [newIfsc, setNewIfsc] = useState<string>('')
-    const [newBankName, setNewBankName] = useState<string>('')
-    const [isCreating, setIsCreating] = useState<boolean>(false)
+    const [proofItem, setProofItem] = useState<WithdrawalRow | null>(null)
 
-    // Sync tab when URL changes, including sidebar clicks on the route we're already on
-    useEffect(() => {
-        setActiveTab(getInitialTab())
-    }, [location.pathname, location.key])
+    // Manual withdraw form
+    const [clients, setClients] = useState<User[]>([])
+    const [manualClientId, setManualClientId] = useState<string>('')
+    const [manualAccount, setManualAccount] = useState<string>('')
+    const [manualUtr, setManualUtr] = useState<string>('')
+    const [manualAmount, setManualAmount] = useState<string>('')
+    const [isSubmitting, setIsSubmitting] = useState<boolean>(false)
 
-    // Fetch withdrawals from FastAPI
     const fetchWithdrawals = async () => {
-        setLoadingWithdrawals(true)
+        setLoading(true)
         try {
             const data = await apiGetWithdrawals()
             setWithdrawals(data)
-        } catch (err: any) {
+        } catch (err) {
             console.error('Failed to load withdrawals', err)
             toast.push(
                 <Notification title="Data Sync Error" type="danger">
                     Failed to sync withdrawals from server.
-                </Notification>
+                </Notification>,
             )
         } finally {
-            setLoadingWithdrawals(false)
+            setLoading(false)
+        }
+    }
+
+    const fetchClients = async (notify: boolean) => {
+        try {
+            const users = await apiGetUsers()
+            setClients(users)
+        } catch (err) {
+            console.error('Failed to load clients', err)
+            if (notify) {
+                toast.push(
+                    <Notification title="Data Sync Error" type="danger">
+                        Failed to load clients from server.
+                    </Notification>,
+                )
+            }
         }
     }
 
@@ -132,186 +171,270 @@ const WithdrawView = () => {
         fetchWithdrawals()
     }, [])
 
-    // Copy to clipboard helper
-    const handleCopy = (text: string, label: string) => {
+    // Links such as /withdrawals/history?username=... prefill the filters
+    useEffect(() => {
+        if (queryUsername) {
+            setListUser(queryUsername)
+            setHistUser(queryUsername)
+        }
+    }, [queryUsername])
+
+    const needClients = screen === 'manual' || Boolean(queryClientId)
+    useEffect(() => {
+        if (needClients) fetchClients(screen === 'manual')
+    }, [needClients, screen])
+
+    // ?client_id= without a username: look the client up
+    useEffect(() => {
+        if (!queryClientId || queryUsername) return
+        const client = clients.find(
+            (c) =>
+                String(c.client_id ?? '') === queryClientId ||
+                String(c.id ?? '') === queryClientId,
+        )
+        if (client?.username) setHistUser(client.username)
+    }, [queryClientId, queryUsername, clients])
+
+    const copy = (text: string | undefined, label: string) => {
         if (!text) return
         navigator.clipboard.writeText(text)
         toast.push(
             <Notification title="Copied" type="success" duration={2000}>
                 {label} copied to clipboard
-            </Notification>
+            </Notification>,
         )
     }
 
-    // Approve handler with UTR number
+    const replaceRow = (updated: Withdrawal) =>
+        setWithdrawals((prev) =>
+            prev.map((w) => (w.id === updated.id ? { ...w, ...updated } : w)),
+        )
+
+    /* ---------- approve / reject / cancel ---------- */
+
+    const openApprove = (item: WithdrawalRow) => {
+        setApproveItem(item)
+        setApprovalUtr(item.utr_number || '')
+        setApproveError('')
+    }
+
+    const openReject = (item: WithdrawalRow) => {
+        setRejectItem(item)
+        setRejectReason(REJECT_REASONS[0])
+        setRejectError('')
+    }
+
     const handleApproveConfirm = async () => {
-        if (!approveModalItem) return
+        if (!approveItem || isApproving) return
         if (!approvalUtr.trim()) {
-            toast.push(
-                <Notification title="Missing UTR" type="warning">
-                    Please provide the bank transfer UTR number before confirming payout.
-                </Notification>
+            setApproveError(
+                'Please provide the bank transfer UTR number before confirming payout.',
             )
             return
         }
-
         setIsApproving(true)
+        setApproveError('')
         try {
-            const updated = await apiApproveWithdrawal(approveModalItem.id, {
+            const updated = await apiApproveWithdrawal(approveItem.id, {
                 utr_number: approvalUtr.trim(),
             })
-            setWithdrawals((prev) =>
-                prev.map((w) => (w.id === updated.id ? updated : w))
-            )
+            replaceRow(updated)
+            setApproveItem(null)
+            setApprovalUtr('')
             toast.push(
                 <Notification title="Payout Approved!" type="success">
-                    Withdrawal #{updated.withdrawal_id} approved. Client balance and dashboard KPIs updated!
-                </Notification>
+                    Withdrawal #{updated.withdrawal_id} approved. Client balance
+                    and dashboard KPIs updated!
+                </Notification>,
             )
-            setApproveModalItem(null)
-            setApprovalUtr('')
-        } catch (err: any) {
-            toast.push(
-                <Notification title="Approval Failed" type="danger">
-                    {err?.response?.data?.detail || 'Could not approve withdrawal payout.'}
-                </Notification>
+        } catch (err) {
+            setApproveError(
+                apiError(err, 'Could not approve withdrawal payout.'),
             )
         } finally {
             setIsApproving(false)
         }
     }
 
-    // Reject handler
     const handleRejectConfirm = async () => {
-        if (!rejectModalItem) return
+        if (!rejectItem || isRejecting) return
         setIsRejecting(true)
+        setRejectError('')
         try {
-            const updated = await apiRejectWithdrawal(rejectModalItem.id, {
+            const updated = await apiRejectWithdrawal(rejectItem.id, {
                 reason: rejectReason,
             })
-            setWithdrawals((prev) =>
-                prev.map((w) => (w.id === updated.id ? updated : w))
-            )
+            replaceRow(updated)
+            setRejectItem(null)
             toast.push(
                 <Notification title="Withdrawal Rejected" type="warning">
-                    Withdrawal #{updated.withdrawal_id} rejected. Client balance is unchanged.
-                </Notification>
+                    Withdrawal #{updated.withdrawal_id} rejected. Client balance
+                    is unchanged.
+                </Notification>,
             )
-            setRejectModalItem(null)
-        } catch (err: any) {
-            toast.push(
-                <Notification title="Rejection Failed" type="danger">
-                    {err?.response?.data?.detail || 'Could not reject withdrawal.'}
-                </Notification>
-            )
+        } catch (err) {
+            setRejectError(apiError(err, 'Could not reject withdrawal.'))
         } finally {
             setIsRejecting(false)
         }
     }
 
-    // Cancel handler
-    const handleCancel = async (item: Withdrawal) => {
+    const handleCancel = async (item: WithdrawalRow) => {
         try {
             const updated = await apiCancelWithdrawal(item.id)
-            setWithdrawals((prev) =>
-                prev.map((w) => (w.id === item.id ? updated : w))
-            )
+            replaceRow(updated)
             toast.push(
                 <Notification title="Withdrawal Canceled" type="info">
                     Withdrawal #{updated.withdrawal_id} canceled.
-                </Notification>
+                </Notification>,
             )
-        } catch (err: any) {
+        } catch (err) {
             toast.push(
                 <Notification title="Cancel Failed" type="danger">
-                    {err?.response?.data?.detail || 'Could not cancel withdrawal.'}
-                </Notification>
+                    {apiError(err, 'Could not cancel withdrawal.')}
+                </Notification>,
             )
         }
     }
 
-    // Create withdrawal
-    const handleCreateWithdrawal = async (e?: React.FormEvent) => {
-        if (e) e.preventDefault()
-        if (!newUsername.trim() || !newAmount.trim() || !newAccountNo.trim()) {
+    /* ---------- manual withdraw ---------- */
+
+    const manualClient =
+        clients.find((c) => String(c.id) === manualClientId) ?? null
+
+    const savedAccounts = useMemo<SavedAccount[]>(() => {
+        if (!manualClient?.username) return []
+        const seen = new Set<string>()
+        const list: SavedAccount[] = []
+        withdrawals.forEach((w) => {
+            if (
+                !w.account_no ||
+                !same(w.username, manualClient.username) ||
+                seen.has(w.account_no)
+            )
+                return
+            seen.add(w.account_no)
+            list.push({
+                account_name: w.account_name,
+                account_no: w.account_no,
+                ifsc_code: w.ifsc_code,
+                bank_name: w.bank_name,
+            })
+        })
+        return list
+    }, [withdrawals, manualClient?.username])
+
+    // The client select has no empty option: pick the first client
+    useEffect(() => {
+        if (
+            clients.length &&
+            !clients.some((c) => String(c.id) === manualClientId)
+        ) {
+            setManualClientId(String(clients[0].id))
+        }
+    }, [clients, manualClientId])
+
+    useEffect(() => {
+        if (!savedAccounts.some((a) => a.account_no === manualAccount)) {
+            setManualAccount(savedAccounts[0]?.account_no ?? '')
+        }
+    }, [savedAccounts, manualAccount])
+
+    const handleManualSubmit = async () => {
+        if (isSubmitting) return
+        if (!manualClient || manualClient.id === undefined) {
             toast.push(
                 <Notification title="Required Fields" type="warning">
-                    Username, Amount, and Account Number are required.
-                </Notification>
+                    Please select a client.
+                </Notification>,
             )
             return
         }
-
-        setIsCreating(true)
-        try {
-            const created = await apiCreateWithdrawal({
-                username: newUsername.trim(),
-                site: newSite,
-                amount: parseFloat(newAmount) || 0,
-                account_name: newAccountName.trim() || newUsername.trim(),
-                account_no: newAccountNo.trim(),
-                ifsc_code: newIfsc.trim() || 'SBIN0001890',
-                bank_name: newBankName.trim() || 'State Bank of India',
-                type: 'Client',
-            })
-            setWithdrawals((prev) => [created, ...prev])
+        const value = Number(manualAmount)
+        if (!manualAmount.trim() || !Number.isFinite(value) || value < 0.01) {
             toast.push(
-                <Notification title="Withdrawal Created" type="success">
-                    Payout request #{created.withdrawal_id} created in Pending queue!
-                </Notification>
+                <Notification title="Required Fields" type="warning">
+                    Please enter a valid amount.
+                </Notification>,
             )
-            setIsCreateModalOpen(false)
-            setNewUsername('')
-            setNewAmount('')
-            setNewAccountName('')
-            setNewAccountNo('')
-            setNewIfsc('')
-            setNewBankName('')
-        } catch (err: any) {
+            return
+        }
+        const account = savedAccounts.find(
+            (a) => a.account_no === manualAccount,
+        )
+        const remark = account
+            ? `A/C Name : ${account.account_name || '-'}, A/C No : ${account.account_no}, IFSC Code : ${account.ifsc_code || '-'}`.slice(
+                  0,
+                  200,
+              )
+            : undefined
+
+        setIsSubmitting(true)
+        try {
+            const updated = await apiUpdateUserBalance(manualClient.id, {
+                amount: value,
+                operation: 'withdraw',
+                utr_number: manualUtr.trim() || undefined,
+                remark,
+            })
+            toast.push(
+                <Notification type="success" title="Manual Withdrawal Done">
+                    {formatAmount(value)} debited from{' '}
+                    <strong>{updated.username}</strong>. New balance:{' '}
+                    {formatAmount(updated.balance || 0)}
+                </Notification>,
+            )
+            setManualUtr('')
+            setManualAmount('')
+            fetchWithdrawals()
+            fetchClients(false)
+        } catch (err) {
             toast.push(
                 <Notification title="Request Failed" type="danger">
-                    {err?.response?.data?.detail || 'Failed to submit withdrawal request.'}
-                </Notification>
+                    {apiError(err, 'Could not update the client balance.')}
+                </Notification>,
             )
         } finally {
-            setIsCreating(false)
+            setIsSubmitting(false)
         }
     }
 
-    // Filtered lists
-    const pendingWithdrawals = withdrawals.filter((w) => {
-        if (pendingStatusFilter && pendingStatusFilter.toLowerCase() !== 'all') {
-            if (w.status.toLowerCase() !== pendingStatusFilter.toLowerCase()) return false
-        }
-        if (pendingTypeFilter && pendingTypeFilter.toLowerCase() !== 'all') {
-            if (w.type.toLowerCase() !== pendingTypeFilter.toLowerCase()) return false
-        }
-        if (pendingUserFilter.trim()) {
-            if (!w.username.toLowerCase().includes(pendingUserFilter.toLowerCase().trim()))
-                return false
-        }
+    /* ---------- filtered rows ---------- */
+
+    const listRows = withdrawals.filter((w) => {
+        if (listStatus && !same(w.status, listStatus)) return false
+        if (listType && !same(w.type, listType)) return false
+        if (
+            listUser.trim() &&
+            !w.username.toLowerCase().includes(listUser.trim().toLowerCase())
+        )
+            return false
         return true
     })
 
-    const historyWithdrawals = withdrawals.filter((w) => {
-        if (histDomainFilter && histDomainFilter !== 'Select domain' && histDomainFilter !== 'All') {
-            const matchDomain = (w.domain || '').toLowerCase().includes(histDomainFilter.toLowerCase())
-            const matchSite = (w.site || '').toLowerCase().includes(histDomainFilter.toLowerCase())
-            if (!matchDomain && !matchSite) return false
-        }
-        if (histStatusFilter && histStatusFilter !== 'Select status' && histStatusFilter !== 'All') {
-            if (w.status.toLowerCase() !== histStatusFilter.toLowerCase()) return false
-        }
-        if (histTypeFilter && histTypeFilter !== 'Select type' && histTypeFilter !== 'All') {
-            if (w.type.toLowerCase() !== histTypeFilter.toLowerCase()) return false
-        }
-        if (histUserFilter.trim()) {
-            if (!w.username.toLowerCase().includes(histUserFilter.toLowerCase().trim())) return false
-        }
-        if (histUtrFilter.trim()) {
-            if (!(w.utr_number || '').toLowerCase().includes(histUtrFilter.toLowerCase().trim()))
+    const historyRows = withdrawals.filter((w) => {
+        if (histDomain) {
+            const d = histDomain.toLowerCase()
+            if (
+                !(w.domain || '').toLowerCase().includes(d) &&
+                !(w.site || '').toLowerCase().includes(d)
+            )
                 return false
         }
+        if (histStatus && !same(w.status, histStatus)) return false
+        if (histType && !same(w.type, histType)) return false
+        if (
+            histUser.trim() &&
+            !w.username.toLowerCase().includes(histUser.trim().toLowerCase())
+        )
+            return false
+        if (
+            histUtr.trim() &&
+            !(w.utr_number || '')
+                .toLowerCase()
+                .includes(histUtr.trim().toLowerCase())
+        )
+            return false
         if (startDate || endDate) {
             // API dates are ISO strings ("YYYY-MM-DDTHH:mm:ss"); compare the day part, end day inclusive
             const day = (w.date || '').slice(0, 10)
@@ -323,862 +446,597 @@ const WithdrawView = () => {
     })
 
     // Domain options come from the data so they always match stored values
-    const historyDomainOptions = Array.from(
-        new Set(withdrawals.map((w) => w.domain).filter((d): d is string => Boolean(d))),
+    const domainOptions = Array.from(
+        new Set(
+            [
+                ...withdrawals.map((w) => w.domain),
+                ...clients.map((c) => c.domain),
+            ].filter((d): d is string => Boolean(d)),
+        ),
     ).sort()
 
-    // KPI Calculations
-    const approvedVolume = withdrawals
-        .filter((w) => w.status === 'Approved')
-        .reduce((acc, curr) => acc + (curr.amount || 0), 0)
-    const pendingCount = withdrawals.filter((w) => w.status === 'Pending').length
-    const pendingVolume = withdrawals
-        .filter((w) => w.status === 'Pending')
-        .reduce((acc, curr) => acc + (curr.amount || 0), 0)
-    const approvedCount = withdrawals.filter((w) => w.status === 'Approved').length
-    const rejectedCount = withdrawals.filter((w) => w.status === 'Rejected').length
-    const successRate = withdrawals.length > 0 ? Math.round((approvedCount / withdrawals.length) * 100) : 0
+    /* ---------- table cells ---------- */
 
-    return (
-        <div className="space-y-4 w-full">
-            {/* Top Sober Ant Design Header */}
-            <div className="panel px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div>
-                    <Breadcrumb
-                        items={[
-                            { title: <Link to="/home">Home</Link> },
-                            { title: 'Payout Operations' },
-                            {
-                                title:
-                                    activeTab === 'history'
-                                        ? 'Withdraw History'
-                                        : 'Pending Queue',
-                            },
-                        ]}
-                        className="text-xs mb-1"
-                    />
-                    <div className="flex items-center gap-2">
-                        <Title level={4} style={{ margin: 0, fontSize: '18px' }}>
-                            Withdrawal & Banking Settlement
-                        </Title>
-                        <Tag color="cyan">Settlement</Tag>
-                    </div>
-                    <Text type="secondary" className="text-xs">
-                        Real-time client payout verification, UTR issuance, and multi-bank settlement ledger.
-                    </Text>
-                </div>
-
-                <Space wrap>
-                    <Button
-                        type="primary"
-                        icon={<PlusOutlined />}
-                        onClick={() => setIsCreateModalOpen(true)}
-                    >
-                        New Withdrawal
-                    </Button>
-                    <Button icon={<PlusOutlined />} onClick={() => setIsManualOpen(true)}>
-                        Manual Withdrawal
-                    </Button>
-                    <Button
-                        icon={<ReloadOutlined className={loadingWithdrawals ? 'animate-spin' : ''} />}
-                        onClick={fetchWithdrawals}
-                    >
-                        Refresh
-                    </Button>
-                </Space>
-            </div>
-
-            {/* KPI Summary Cards Strip */}
-            <Row gutter={[12, 12]}>
-                <Col xs={12} sm={6}>
-                    <Card size="small" className="border border-line">
-                        <Statistic
-                            title={<span className="text-xs uppercase text-ink-3 font-medium">Pending Payouts</span>}
-                            value={pendingVolume}
-                            prefix="₹"
-                            valueStyle={{ fontSize: '18px', fontWeight: 600, color: 'var(--warning)' }}
-                            suffix={<span className="text-xs font-normal text-ink-3">({pendingCount})</span>}
-                        />
-                    </Card>
-                </Col>
-                <Col xs={12} sm={6}>
-                    <Card size="small" className="border border-line">
-                        <Statistic
-                            title={<span className="text-xs uppercase text-ink-3 font-medium">Total Settled</span>}
-                            value={approvedVolume}
-                            prefix="₹"
-                            valueStyle={{ fontSize: '18px', fontWeight: 600, color: 'var(--success)' }}
-                            suffix={<span className="text-xs font-normal text-ink-3">({approvedCount})</span>}
-                        />
-                    </Card>
-                </Col>
-                <Col xs={12} sm={6}>
-                    <Card size="small" className="border border-line">
-                        <Statistic
-                            title={<span className="text-xs uppercase text-ink-3 font-medium">Rejected / Blocked</span>}
-                            value={rejectedCount}
-                            valueStyle={{ fontSize: '18px', fontWeight: 600, color: 'var(--error)' }}
-                            suffix={<span className="text-xs font-normal text-ink-3">requests</span>}
-                        />
-                    </Card>
-                </Col>
-                <Col xs={12} sm={6}>
-                    <Card size="small" className="border border-line">
-                        <Statistic
-                            title={<span className="text-xs uppercase text-ink-3 font-medium">Settlement Rate</span>}
-                            value={successRate}
-                            valueStyle={{ fontSize: '18px', fontWeight: 600, color: 'var(--ink)' }}
-                            suffix="%"
-                        />
-                    </Card>
-                </Col>
-            </Row>
-
-            {/* Ant Design Sub-Navigation Tabs */}
-            <Tabs
-                activeKey={activeTab}
-                onChange={(key) => navigate(TAB_PATHS[key as TabType])}
-                items={[
-                    {
-                        key: 'pending',
-                        label: `Pending Withdrawals (${pendingCount})`,
-                    },
-                    {
-                        key: 'history',
-                        label: `Withdraw History (${withdrawals.length})`,
-                    },
-                ]}
-            />
-
-            {/* TAB 1: PENDING WITHDRAWALS */}
-            {activeTab === 'pending' && (
-                <div className="space-y-4">
-                    {/* Filter Card */}
-                    <Card size="small" className="border border-line">
-                        <div className="flex flex-wrap items-end gap-3">
-                            <div className="flex-1 min-w-[200px]">
-                                <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                    Username
-                                </label>
-                                <Input
-                                    placeholder="Search by client username..."
-                                    prefix={<SearchOutlined className="text-ink-3" />}
-                                    value={pendingUserFilter}
-                                    onChange={(e) => setPendingUserFilter(e.target.value)}
-                                    allowClear
-                                />
-                            </div>
-
-                            <div className="w-44">
-                                <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                    Status
-                                </label>
-                                <Select
-                                    value={pendingStatusFilter}
-                                    onChange={(val) => setPendingStatusFilter(val)}
-                                    className="w-full"
-                                    options={[
-                                        { label: 'All Statuses', value: 'All' },
-                                        { label: 'Pending', value: 'Pending' },
-                                        { label: 'Approved', value: 'Approved' },
-                                        { label: 'Rejected', value: 'Rejected' },
-                                        { label: 'Canceled', value: 'Canceled' },
-                                    ]}
-                                />
-                            </div>
-
-                            <div className="w-44">
-                                <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                    Type
-                                </label>
-                                <Select
-                                    value={pendingTypeFilter}
-                                    onChange={(val) => setPendingTypeFilter(val)}
-                                    className="w-full"
-                                    options={[
-                                        { label: 'All Types', value: 'All' },
-                                        { label: 'Client', value: 'Client' },
-                                        { label: 'Manual', value: 'Manual' },
-                                    ]}
-                                />
-                            </div>
-
-                            <Button
-                                type="primary"
-                                icon={<ReloadOutlined className={loadingWithdrawals ? 'animate-spin' : ''} />}
-                                onClick={fetchWithdrawals}
-                            >
-                                Refresh
-                            </Button>
-                        </div>
-                    </Card>
-
-                    {/* Pending Table */}
-                    <Card size="small" bodyStyle={{ padding: 0 }} className="border border-line overflow-hidden">
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left text-xs border-collapse">
-                                <thead className="bg-surface-2 text-[11px] font-bold text-ink-2 uppercase tracking-wider border-b border-line">
-                                    <tr>
-                                        <th className="py-2.5 px-3">NO</th>
-                                        <th className="py-2.5 px-3">ID</th>
-                                        <th className="py-2.5 px-3">SITE</th>
-                                        <th className="py-2.5 px-3">USERNAME</th>
-                                        <th className="py-2.5 px-3 min-w-[220px]">DESTINATION ACCOUNT</th>
-                                        <th className="py-2.5 px-3">AMOUNT</th>
-                                        <th className="py-2.5 px-3">TYPE</th>
-                                        <th className="py-2.5 px-3">STATUS</th>
-                                        <th className="py-2.5 px-3 text-center min-w-[170px]">ACTION</th>
-                                        <th className="py-2.5 px-3">DATE</th>
-                                        <th className="py-2.5 px-3">APPROVED AT</th>
-                                        <th className="py-2.5 px-3">REJECTED AT</th>
-                                        <th className="py-2.5 px-3">CANCELED AT</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-line">
-                                    {pendingWithdrawals.length === 0 ? (
-                                        <tr>
-                                            <td colSpan={13} className="py-10 text-center text-ink-3 font-medium">
-                                                No Data Available In Table
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        pendingWithdrawals.map((item, idx) => (
-                                            <tr
-                                                key={item.id}
-                                                className="hover:bg-surface-hover transition-colors"
-                                            >
-                                                <td className="py-2.5 px-3 font-semibold text-ink-3">{idx + 1}</td>
-                                                <td className="py-2.5 px-3 font-mono font-medium text-ink-2">
-                                                    {item.withdrawal_id}
-                                                </td>
-                                                <td className="py-2.5 px-3">
-                                                    <Tag color="cyan">{item.site}</Tag>
-                                                </td>
-                                                <td className="py-2.5 px-3 font-bold text-ink">
-                                                    {item.username}
-                                                </td>
-                                                <td className="py-2.5 px-3">
-                                                    <div className="bg-surface-2 p-2 rounded border border-line space-y-1">
-                                                        <div className="font-semibold text-ink flex items-center gap-1.5">
-                                                            <MdAccountBalance className="text-primary" />
-                                                            <span>{item.account_name || 'N/A'}</span>
-                                                        </div>
-                                                        <div className="font-mono text-[11px] text-ink-2 flex items-center justify-between">
-                                                            <span>A/C: {item.account_no || '-'}</span>
-                                                            {item.account_no && (
-                                                                <Button
-                                                                    type="text"
-                                                                    size="small"
-                                                                    icon={<CopyOutlined className="text-xs" />}
-                                                                    onClick={() => handleCopy(item.account_no || '', 'Account No')}
-                                                                />
-                                                            )}
-                                                        </div>
-                                                        <div className="font-mono text-[10px] text-ink-3 flex items-center justify-between">
-                                                            <span>IFSC: {item.ifsc_code || '-'}</span>
-                                                            {item.ifsc_code && (
-                                                                <Button
-                                                                    type="text"
-                                                                    size="small"
-                                                                    icon={<CopyOutlined className="text-xs" />}
-                                                                    onClick={() => handleCopy(item.ifsc_code || '', 'IFSC')}
-                                                                />
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                </td>
-                                                <td className="py-2.5 px-3 font-bold text-ink">
-                                                    ₹{item.amount.toLocaleString('en-IN')}
-                                                </td>
-                                                <td className="py-2.5 px-3">
-                                                    <Tag>{item.type}</Tag>
-                                                </td>
-                                                <td className="py-2.5 px-3">
-                                                    {item.status === 'Approved' ? (
-                                                        <Tag color="success">Approved</Tag>
-                                                    ) : item.status === 'Rejected' ? (
-                                                        <Tag color="error">Rejected</Tag>
-                                                    ) : item.status === 'Canceled' ? (
-                                                        <Tag color="default">Canceled</Tag>
-                                                    ) : (
-                                                        <Tag color="warning">Pending</Tag>
-                                                    )}
-                                                </td>
-                                                <td className="py-2.5 px-3 text-center">
-                                                    {item.status === 'Pending' ? (
-                                                        <Space size="small">
-                                                            <Button
-                                                                type="primary"
-                                                                size="small"
-                                                                icon={<CheckOutlined />}
-                                                                style={{ backgroundColor: 'var(--success)', borderColor: 'var(--success)' }}
-                                                                onClick={() => {
-                                                                    setApproveModalItem(item)
-                                                                    setApprovalUtr('')
-                                                                }}
-                                                            >
-                                                                Approve
-                                                            </Button>
-                                                            <Button
-                                                                danger
-                                                                size="small"
-                                                                icon={<CloseOutlined />}
-                                                                onClick={() => setRejectModalItem(item)}
-                                                            >
-                                                                Reject
-                                                            </Button>
-                                                            <Button
-                                                                size="small"
-                                                                icon={<StopOutlined />}
-                                                                onClick={() => handleCancel(item)}
-                                                            />
-                                                        </Space>
-                                                    ) : (
-                                                        <Button
-                                                            size="small"
-                                                            onClick={() => setSelectedDetailWithdrawal(item)}
-                                                        >
-                                                            Details
-                                                        </Button>
-                                                    )}
-                                                </td>
-                                                <td className="py-2.5 px-3 text-[11px] text-ink-3 whitespace-nowrap">{item.date_str || '-'}</td>
-                                                <td className="py-2.5 px-3 text-[11px] text-success font-medium whitespace-nowrap">
-                                                    {item.approved_at_str || '-'}
-                                                </td>
-                                                <td className="py-2.5 px-3 text-[11px] text-error font-medium whitespace-nowrap">
-                                                    {item.rejected_at_str || '-'}
-                                                </td>
-                                                <td className="py-2.5 px-3 text-[11px] text-ink-3 whitespace-nowrap">
-                                                    {item.canceled_at_str || '-'}
-                                                </td>
-                                            </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </Card>
-                </div>
-            )}
-
-            {/* TAB 2: WITHDRAW HISTORY */}
-            {activeTab === 'history' && (
-                <div className="space-y-4">
-                    {/* Filter Card */}
-                    <Card size="small" className="border border-line">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 mb-3">
-                            <div>
-                                <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                    Domain
-                                </label>
-                                <Select
-                                    value={histDomainFilter || 'Select domain'}
-                                    onChange={(val) => setHistDomainFilter(val)}
-                                    className="w-full"
-                                    options={[
-                                        { label: 'Select domain', value: 'Select domain' },
-                                        { label: 'All Domains', value: 'All' },
-                                        ...historyDomainOptions.map((d) => ({ label: d, value: d })),
-                                    ]}
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                    Status
-                                </label>
-                                <Select
-                                    value={histStatusFilter || 'Select status'}
-                                    onChange={(val) => setHistStatusFilter(val)}
-                                    className="w-full"
-                                    options={[
-                                        { label: 'Select status', value: 'Select status' },
-                                        { label: 'All Statuses', value: 'All' },
-                                        { label: 'Approved', value: 'Approved' },
-                                        { label: 'Rejected', value: 'Rejected' },
-                                        { label: 'Canceled', value: 'Canceled' },
-                                        { label: 'Pending', value: 'Pending' },
-                                    ]}
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                    Type
-                                </label>
-                                <Select
-                                    value={histTypeFilter || 'Select type'}
-                                    onChange={(val) => setHistTypeFilter(val)}
-                                    className="w-full"
-                                    options={[
-                                        { label: 'Select type', value: 'Select type' },
-                                        { label: 'All Types', value: 'All' },
-                                        { label: 'Client', value: 'Client' },
-                                        { label: 'Manual', value: 'Manual' },
-                                    ]}
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                    Username
-                                </label>
-                                <Input
-                                    placeholder="Username"
-                                    value={histUserFilter}
-                                    onChange={(e) => setHistUserFilter(e.target.value)}
-                                    allowClear
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                    UTR Number
-                                </label>
-                                <Input
-                                    placeholder="UTR Number"
-                                    value={histUtrFilter}
-                                    onChange={(e) => setHistUtrFilter(e.target.value)}
-                                    allowClear
-                                />
-                            </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-line">
-                            <div className="flex items-center gap-3">
-                                <div>
-                                    <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                        Start Date
-                                    </label>
-                                    <Input
-                                        type="date"
-                                        value={startDate}
-                                        onChange={(e) => setStartDate(e.target.value)}
-                                        className="w-full min-w-[150px]"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                        End Date
-                                    </label>
-                                    <Input
-                                        type="date"
-                                        value={endDate}
-                                        onChange={(e) => setEndDate(e.target.value)}
-                                        className="w-full min-w-[150px]"
-                                    />
-                                </div>
-                            </div>
-
-                            <Button
-                                type="primary"
-                                icon={<SearchOutlined />}
-                                onClick={fetchWithdrawals}
-                            >
-                                Search
-                            </Button>
-                        </div>
-                    </Card>
-
-                    {/* History Table */}
-                    <Card size="small" bodyStyle={{ padding: 0 }} className="border border-line overflow-hidden">
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left text-xs border-collapse">
-                                <thead className="bg-surface-2 text-[11px] font-bold text-ink-2 uppercase tracking-wider border-b border-line">
-                                    <tr>
-                                        <th className="py-2.5 px-3">NO</th>
-                                        <th className="py-2.5 px-3">ID</th>
-                                        <th className="py-2.5 px-3">SITE</th>
-                                        <th className="py-2.5 px-3">USERNAME</th>
-                                        <th className="py-2.5 px-3">MASTER</th>
-                                        <th className="py-2.5 px-3 min-w-[220px]">ACCOUNT</th>
-                                        <th className="py-2.5 px-3">AMOUNT</th>
-                                        <th className="py-2.5 px-3">TYPE</th>
-                                        <th className="py-2.5 px-3">UTR NUMBER</th>
-                                        <th className="py-2.5 px-3">STATUS</th>
-                                        <th className="py-2.5 px-3 text-center">ACTION</th>
-                                        <th className="py-2.5 px-3">DATE</th>
-                                        <th className="py-2.5 px-3">APPROVED AT</th>
-                                        <th className="py-2.5 px-3">REJECTED AT</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-line">
-                                    {historyWithdrawals.length === 0 ? (
-                                        <tr>
-                                            <td colSpan={14} className="py-10 text-center text-ink-3 font-medium">
-                                                No Matching Historical Records Found
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        historyWithdrawals.map((item, idx) => (
-                                            <tr
-                                                key={item.id}
-                                                className="hover:bg-surface-hover transition-colors"
-                                            >
-                                                <td className="py-2.5 px-3 font-semibold text-ink-3">{idx + 1}</td>
-                                                <td className="py-2.5 px-3 font-mono font-medium text-ink-2">
-                                                    {item.withdrawal_id}
-                                                </td>
-                                                <td className="py-2.5 px-3">
-                                                    <Tag color="cyan">{item.site}</Tag>
-                                                </td>
-                                                <td className="py-2.5 px-3 font-bold text-ink">
-                                                    {item.username}
-                                                </td>
-                                                <td className="py-2.5 px-3 text-ink-3">
-                                                    {item.master}
-                                                </td>
-                                                <td className="py-2.5 px-3">
-                                                    <div className="bg-surface-2 p-2 rounded border border-line space-y-1">
-                                                        <div className="font-semibold text-ink">
-                                                            {item.account_name || 'N/A'}
-                                                        </div>
-                                                        <div className="font-mono text-[11px] text-ink-2 flex items-center justify-between">
-                                                            <span>A/C: {item.account_no || '-'}</span>
-                                                            {item.account_no && (
-                                                                <Button
-                                                                    type="text"
-                                                                    size="small"
-                                                                    icon={<CopyOutlined className="text-xs" />}
-                                                                    onClick={() => handleCopy(item.account_no || '', 'Account No')}
-                                                                />
-                                                            )}
-                                                        </div>
-                                                        <div className="font-mono text-[10px] text-ink-3 flex items-center justify-between">
-                                                            <span>IFSC: {item.ifsc_code || '-'}</span>
-                                                            {item.ifsc_code && (
-                                                                <Button
-                                                                    type="text"
-                                                                    size="small"
-                                                                    icon={<CopyOutlined className="text-xs" />}
-                                                                    onClick={() => handleCopy(item.ifsc_code || '', 'IFSC')}
-                                                                />
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                </td>
-                                                <td className="py-2.5 px-3 font-bold text-ink">
-                                                    ₹{item.amount.toLocaleString('en-IN')}
-                                                </td>
-                                                <td className="py-2.5 px-3">
-                                                    <Tag>{item.type}</Tag>
-                                                </td>
-                                                <td className="py-2.5 px-3">
-                                                    {item.utr_number ? (
-                                                        <Tag color="green" className="font-mono font-semibold">
-                                                            {item.utr_number}
-                                                        </Tag>
-                                                    ) : (
-                                                        <span className="text-ink-3 font-mono">-</span>
-                                                    )}
-                                                </td>
-                                                <td className="py-2.5 px-3">
-                                                    {item.status === 'Approved' ? (
-                                                        <Tag color="success">Approved</Tag>
-                                                    ) : item.status === 'Rejected' ? (
-                                                        <Tag color="error">Rejected</Tag>
-                                                    ) : (
-                                                        <Tag color="warning">{item.status}</Tag>
-                                                    )}
-                                                </td>
-                                                <td className="py-2.5 px-3 text-center">
-                                                    <Button
-                                                        size="small"
-                                                        onClick={() => setSelectedDetailWithdrawal(item)}
-                                                    >
-                                                        Details
-                                                    </Button>
-                                                </td>
-                                                <td className="py-2.5 px-3 text-[11px] text-ink-3 whitespace-nowrap">{item.date_str || '-'}</td>
-                                                <td className="py-2.5 px-3 text-[11px] text-success font-medium whitespace-nowrap">
-                                                    {item.approved_at_str || '-'}
-                                                </td>
-                                                <td className="py-2.5 px-3 text-[11px] text-error font-medium whitespace-nowrap">
-                                                    {item.rejected_at_str || '-'}
-                                                </td>
-                                            </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </Card>
-                </div>
-            )}
-
-            {/* APPROVAL MODAL */}
-            <Modal
-                title="Approve & Settle Payout"
-                open={Boolean(approveModalItem)}
-                onCancel={() => setApproveModalItem(null)}
-                onOk={handleApproveConfirm}
-                confirmLoading={isApproving}
-                okText="Confirm & Complete Payout"
-                okButtonProps={{ style: { backgroundColor: 'var(--success)', borderColor: 'var(--success)' } }}
+    const accountCell = (w: WithdrawalRow) => (
+        <>
+            A/C Name : {w.account_name || '-'}
+            <br />
+            A/C No :{' '}
+            <span
+                style={w.account_no ? COPYABLE : undefined}
+                title={w.account_no ? 'Click to copy' : undefined}
+                onClick={() => copy(w.account_no, 'Account No')}
             >
-                {approveModalItem && (
-                    <div className="space-y-3 pt-2 text-xs">
-                        <div className="bg-surface-2 p-3 rounded border border-line space-y-1.5">
-                            <div className="flex justify-between">
-                                <span className="text-ink-3">Amount to Transfer:</span>
-                                <span className="font-bold text-success text-sm">
-                                    ₹{approveModalItem.amount.toLocaleString('en-IN')}
-                                </span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-ink-3">A/C Holder Name:</span>
-                                <span className="font-semibold text-ink">
-                                    {approveModalItem.account_name}
-                                </span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-ink-3">Bank Account Number:</span>
-                                <span className="font-mono font-semibold text-ink">
-                                    {approveModalItem.account_no}
-                                </span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-ink-3">IFSC Code:</span>
-                                <span className="font-mono font-semibold text-ink">
-                                    {approveModalItem.ifsc_code}
-                                </span>
-                            </div>
-                        </div>
+                {w.account_no || '-'}
+            </span>
+            <br />
+            IFSC Code :{' '}
+            <span
+                style={w.ifsc_code ? COPYABLE : undefined}
+                title={w.ifsc_code ? 'Click to copy' : undefined}
+                onClick={() => copy(w.ifsc_code, 'IFSC')}
+            >
+                {w.ifsc_code || '-'}
+            </span>
+        </>
+    )
 
-                        <div>
-                            <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                Bank Transfer UTR / Ref Number <span className="text-error">*</span>
-                            </label>
-                            <Input
-                                placeholder="e.g. 665428117649"
-                                value={approvalUtr}
-                                onChange={(e) => setApprovalUtr(e.target.value)}
-                                autoFocus
-                            />
-                            <p className="text-[11px] text-ink-3 mt-1">
-                                Client balance is debited and settlement dashboard updated upon confirmation.
+    const statusCell = (w: WithdrawalRow) => (
+        <span
+            title={
+                w.status === 'Rejected' && w.rejection_reason
+                    ? w.rejection_reason
+                    : undefined
+            }
+        >
+            <RpStatusBadge status={w.status} />
+        </span>
+    )
+
+    const decisionButtons = (w: WithdrawalRow) => (
+        <>
+            <button
+                type="button"
+                className="rp-btn rp-btn-sm rp-btn-success"
+                onClick={() => openApprove(w)}
+            >
+                <FaCheck /> Approve
+            </button>
+            <button
+                type="button"
+                className="rp-btn rp-btn-sm rp-btn-danger"
+                onClick={() => openReject(w)}
+            >
+                <FaTimes /> Reject
+            </button>
+        </>
+    )
+
+    const proofButton = (w: WithdrawalRow) =>
+        proofOf(w) ? (
+            <RpViewButton onClick={() => setProofItem(w)}>Proof</RpViewButton>
+        ) : null
+
+    const col = {
+        no: {
+            key: 'no',
+            title: 'No',
+            render: (_w: WithdrawalRow, i: number) => i + 1,
+        },
+        id: {
+            key: 'withdrawal_id',
+            title: 'ID',
+            sortValue: (w: WithdrawalRow) => w.withdrawal_id,
+        },
+        site: {
+            key: 'site',
+            title: 'Site',
+            sortValue: (w: WithdrawalRow) => w.site,
+        },
+        username: {
+            key: 'username',
+            title: 'Username',
+            sortValue: (w: WithdrawalRow) => w.username,
+        },
+        master: {
+            key: 'master',
+            title: 'Master',
+            sortValue: (w: WithdrawalRow) => w.master,
+        },
+        account: {
+            key: 'account',
+            title: 'Account',
+            className: 'rp-normal-case',
+            render: accountCell,
+            sortValue: (w: WithdrawalRow) => w.account_name,
+        },
+        amount: {
+            key: 'amount',
+            title: 'Amount',
+            render: (w: WithdrawalRow) => String(w.amount ?? 0),
+            sortValue: (w: WithdrawalRow) => w.amount,
+        },
+        type: {
+            key: 'type',
+            title: 'Type',
+            sortValue: (w: WithdrawalRow) => w.type,
+        },
+        utr: {
+            key: 'utr_number',
+            title: 'UTR Number',
+            className: 'rp-normal-case',
+            render: (w: WithdrawalRow) => w.utr_number || '-',
+            sortValue: (w: WithdrawalRow) => w.utr_number,
+        },
+        status: {
+            key: 'status',
+            title: 'Status',
+            render: statusCell,
+            sortValue: (w: WithdrawalRow) => w.status,
+        },
+        date: {
+            key: 'date',
+            title: 'Date',
+            render: (w: WithdrawalRow) => fmtDateTime(w.date),
+            sortValue: (w: WithdrawalRow) => w.date,
+        },
+        approvedAt: {
+            key: 'approved_at',
+            title: 'Approved at',
+            render: (w: WithdrawalRow) => fmtDateTime(w.approved_at),
+            sortValue: (w: WithdrawalRow) => w.approved_at,
+        },
+        rejectedAt: {
+            key: 'rejected_at',
+            title: 'Rejected at',
+            render: (w: WithdrawalRow) => fmtDateTime(w.rejected_at),
+            sortValue: (w: WithdrawalRow) => w.rejected_at,
+        },
+        canceledAt: {
+            key: 'canceled_at',
+            title: 'Canceled at',
+            render: (w: WithdrawalRow) => fmtDateTime(w.canceled_at),
+            sortValue: (w: WithdrawalRow) => w.canceled_at,
+        },
+    } satisfies Record<string, RpColumn<WithdrawalRow>>
+
+    const listColumns: RpColumn<WithdrawalRow>[] = [
+        col.no,
+        col.id,
+        col.site,
+        col.username,
+        col.account,
+        col.amount,
+        col.type,
+        col.status,
+        {
+            key: 'action',
+            title: 'Action',
+            sortable: false,
+            render: (w) =>
+                w.status === 'Pending' ? (
+                    <>
+                        {decisionButtons(w)}
+                        <button
+                            type="button"
+                            className="rp-btn rp-btn-sm rp-btn-warning"
+                            onClick={() => handleCancel(w)}
+                        >
+                            <FaBan /> Cancel
+                        </button>
+                    </>
+                ) : (
+                    proofButton(w)
+                ),
+        },
+        col.date,
+        col.approvedAt,
+        col.rejectedAt,
+        col.canceledAt,
+    ]
+
+    const historyColumns: RpColumn<WithdrawalRow>[] = [
+        col.no,
+        col.id,
+        col.site,
+        col.username,
+        col.master,
+        col.account,
+        col.amount,
+        col.type,
+        col.utr,
+        col.status,
+        {
+            key: 'action',
+            title: 'Action',
+            sortable: false,
+            render: (w) => (
+                <>
+                    {w.status === 'Pending' ? decisionButtons(w) : null}
+                    {proofButton(w)}
+                </>
+            ),
+        },
+        col.date,
+        col.approvedAt,
+        col.rejectedAt,
+    ]
+
+    const tableLoading = loading && withdrawals.length === 0
+
+    /* ---------- dialogs (shared by the list and the history) ---------- */
+
+    const dialogs = (
+        <>
+            <RpModal
+                open={Boolean(approveItem)}
+                title="Approve Withdraw"
+                footer={
+                    <>
+                        <button
+                            type="button"
+                            className="rp-btn"
+                            style={SECONDARY_BTN}
+                            onClick={() => setApproveItem(null)}
+                        >
+                            Close
+                        </button>
+                        <button
+                            type="submit"
+                            form="rp-withdraw-approve"
+                            className="rp-btn rp-btn-success"
+                            disabled={isApproving}
+                        >
+                            {isApproving ? 'Approving...' : 'Approve'}
+                        </button>
+                    </>
+                }
+                onClose={() => setApproveItem(null)}
+            >
+                {approveItem ? (
+                    <form
+                        id="rp-withdraw-approve"
+                        onSubmit={(e) => {
+                            e.preventDefault()
+                            handleApproveConfirm()
+                        }}
+                    >
+                        <div className="rp-form-group">
+                            <p style={MODAL_LINE}>
+                                Username : {approveItem.username}
+                            </p>
+                            <p style={MODAL_LINE}>
+                                Amount : {formatAmount(approveItem.amount || 0)}
+                            </p>
+                            <p style={MODAL_LINE}>
+                                A/C Name : {approveItem.account_name || '-'}
+                            </p>
+                            <p style={MODAL_LINE}>
+                                A/C No : {approveItem.account_no || '-'}
+                            </p>
+                            <p style={MODAL_LINE}>
+                                IFSC Code : {approveItem.ifsc_code || '-'}
                             </p>
                         </div>
-                    </div>
-                )}
-            </Modal>
+                        <label className="rp-label">UTR Number</label>
+                        <input
+                            autoFocus
+                            className="rp-input"
+                            placeholder="Enter UTR Number"
+                            value={approvalUtr}
+                            onChange={(e) => setApprovalUtr(e.target.value)}
+                        />
+                        {approveError ? (
+                            <div style={MODAL_ERROR}>{approveError}</div>
+                        ) : null}
+                    </form>
+                ) : null}
+            </RpModal>
 
-            {/* REJECTION MODAL */}
-            <Modal
-                title="Reject Withdrawal"
-                open={Boolean(rejectModalItem)}
-                onCancel={() => setRejectModalItem(null)}
-                onOk={handleRejectConfirm}
-                confirmLoading={isRejecting}
-                okText="Reject Withdrawal"
-                okButtonProps={{ danger: true }}
+            <RpModal
+                open={Boolean(rejectItem)}
+                title="Reject Withdraw"
+                footer={
+                    <>
+                        <button
+                            type="button"
+                            className="rp-btn"
+                            style={SECONDARY_BTN}
+                            onClick={() => setRejectItem(null)}
+                        >
+                            Close
+                        </button>
+                        <button
+                            type="button"
+                            className="rp-btn rp-btn-danger"
+                            disabled={isRejecting}
+                            onClick={handleRejectConfirm}
+                        >
+                            {isRejecting ? 'Rejecting...' : 'Reject'}
+                        </button>
+                    </>
+                }
+                onClose={() => setRejectItem(null)}
             >
-                {rejectModalItem && (
-                    <div className="space-y-3 pt-2 text-xs">
-                        <p className="text-ink-3">
-                            Withdrawal ID #{rejectModalItem.withdrawal_id} • Amount: ₹{rejectModalItem.amount.toLocaleString('en-IN')}
-                        </p>
-                        <div>
-                            <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                Rejection Reason
-                            </label>
-                            <Select
-                                value={rejectReason}
-                                onChange={(val) => setRejectReason(val)}
-                                className="w-full"
-                                options={[
-                                    { label: 'Account details mismatch / Bank server failure', value: 'Account details mismatch / Bank server failure' },
-                                    { label: 'Incorrect IFSC Code or Branch details', value: 'Incorrect IFSC Code or Branch details' },
-                                    { label: 'Daily withdrawal volume limit exceeded', value: 'Daily withdrawal volume limit exceeded' },
-                                    { label: 'Account verification pending', value: 'Account verification pending' },
-                                    { label: 'Client requested cancellation', value: 'Client requested cancellation' },
-                                ]}
-                            />
+                {rejectItem ? (
+                    <>
+                        <div className="rp-form-group">
+                            <p style={MODAL_LINE}>
+                                Username : {rejectItem.username}
+                            </p>
+                            <p style={MODAL_LINE}>
+                                Amount : {formatAmount(rejectItem.amount || 0)}
+                            </p>
                         </div>
-                    </div>
-                )}
-            </Modal>
+                        <label className="rp-label">Reason</label>
+                        <select
+                            className="rp-input"
+                            value={rejectReason}
+                            onChange={(e) => setRejectReason(e.target.value)}
+                        >
+                            {REJECT_REASONS.map((r) => (
+                                <option key={r} value={r}>
+                                    {r}
+                                </option>
+                            ))}
+                        </select>
+                        {rejectError ? (
+                            <div style={MODAL_ERROR}>{rejectError}</div>
+                        ) : null}
+                    </>
+                ) : null}
+            </RpModal>
 
-            {/* DETAIL MODAL */}
-            <Modal
-                title={`Settlement Voucher #${selectedDetailWithdrawal?.withdrawal_id || ''}`}
-                open={Boolean(selectedDetailWithdrawal)}
-                onCancel={() => setSelectedDetailWithdrawal(null)}
-                footer={[
-                    <Button key="close" type="primary" onClick={() => setSelectedDetailWithdrawal(null)}>
-                        Close Voucher
-                    </Button>,
+            <RpModal
+                open={Boolean(proofItem)}
+                title="Proof"
+                width={600}
+                onClose={() => setProofItem(null)}
+            >
+                {proofItem ? (
+                    <a
+                        href={proofOf(proofItem)}
+                        target="_blank"
+                        rel="noreferrer"
+                    >
+                        <img
+                            src={proofOf(proofItem)}
+                            alt="Proof"
+                            style={{ display: 'block', maxWidth: '100%' }}
+                        />
+                    </a>
+                ) : null}
+            </RpModal>
+        </>
+    )
+
+    /* ---------- screens ---------- */
+
+    if (screen === 'manual') {
+        return (
+            <RpPage
+                title="Manual withdraw"
+                crumbs={[
+                    { label: 'List', to: '/withdrawals' },
+                    { label: 'Manual withdraw' },
                 ]}
             >
-                {selectedDetailWithdrawal && (
-                    <div className="space-y-3 pt-2 text-xs">
-                        <div className="flex justify-between items-center pb-2 border-b border-line">
-                            <span className="text-ink-3">Status</span>
-                            <Tag color={selectedDetailWithdrawal.status === 'Approved' ? 'success' : 'error'}>
-                                {selectedDetailWithdrawal.status}
-                            </Tag>
+                <RpFormCard
+                    title="Manual"
+                    small="withdraw"
+                    submitLabel="Add"
+                    submitting={isSubmitting}
+                    onSubmit={handleManualSubmit}
+                    raw
+                >
+                    <RpFormGroup>
+                        <div className="rp-row">
+                            <RpFormField label="Client">
+                                <select
+                                    className="rp-input rp-select2"
+                                    value={manualClientId}
+                                    onChange={(e) =>
+                                        setManualClientId(e.target.value)
+                                    }
+                                >
+                                    {clients.map((c) => (
+                                        <option
+                                            key={String(c.id)}
+                                            value={String(c.id)}
+                                        >
+                                            {`${c.username} (${c.domain || c.site || '-'})`}
+                                        </option>
+                                    ))}
+                                </select>
+                            </RpFormField>
+                            <RpFormField label="Account">
+                                <select
+                                    className="rp-input"
+                                    value={manualAccount}
+                                    onChange={(e) =>
+                                        setManualAccount(e.target.value)
+                                    }
+                                >
+                                    {savedAccounts.map((a) => (
+                                        <option
+                                            key={a.account_no}
+                                            value={a.account_no}
+                                        >
+                                            {`${a.account_name || '-'} (${a.account_no})`}
+                                        </option>
+                                    ))}
+                                </select>
+                            </RpFormField>
                         </div>
-                        <div className="bg-surface-2 p-3 rounded border border-line space-y-2">
-                            <div className="flex justify-between">
-                                <span className="text-ink-3">Player Username:</span>
-                                <span className="font-bold text-ink">{selectedDetailWithdrawal.username}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-ink-3">Site / Portal:</span>
-                                <span className="font-bold text-primary">{selectedDetailWithdrawal.site}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-ink-3">Disbursed Amount:</span>
-                                <span className="font-bold text-sm text-ink">
-                                    ₹{selectedDetailWithdrawal.amount.toLocaleString('en-IN')}
-                                </span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-ink-3">A/C Holder Name:</span>
-                                <span className="font-semibold text-ink">{selectedDetailWithdrawal.account_name}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-ink-3">Account Number:</span>
-                                <span className="font-mono font-semibold text-ink">{selectedDetailWithdrawal.account_no}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-ink-3">Bank IFSC Code:</span>
-                                <span className="font-mono font-semibold text-ink">{selectedDetailWithdrawal.ifsc_code}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-ink-3">Bank Transfer UTR:</span>
-                                <span className="font-mono font-semibold text-success">
-                                    {selectedDetailWithdrawal.utr_number || 'N/A'}
-                                </span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-ink-3">Requested Date:</span>
-                                <span className="text-ink-2">{selectedDetailWithdrawal.date_str || '-'}</span>
-                            </div>
-                            {selectedDetailWithdrawal.approved_at_str && (
-                                <div className="flex justify-between">
-                                    <span className="text-ink-3">Approved Timestamp:</span>
-                                    <span className="text-success font-medium">{selectedDetailWithdrawal.approved_at_str}</span>
-                                </div>
-                            )}
-                            {selectedDetailWithdrawal.rejected_at_str && (
-                                <div className="flex justify-between">
-                                    <span className="text-ink-3">Rejected Timestamp:</span>
-                                    <span className="text-error font-medium">{selectedDetailWithdrawal.rejected_at_str}</span>
-                                </div>
-                            )}
+                    </RpFormGroup>
+                    <RpFormGroup>
+                        <div className="rp-row">
+                            <RpFormField label="UTR Number">
+                                <input
+                                    className="rp-input"
+                                    placeholder="Enter UTR Number"
+                                    maxLength={50}
+                                    value={manualUtr}
+                                    onChange={(e) =>
+                                        setManualUtr(e.target.value)
+                                    }
+                                />
+                            </RpFormField>
+                            <RpFormField label="Amount">
+                                <input
+                                    className="rp-input"
+                                    type="number"
+                                    min={0}
+                                    step="any"
+                                    placeholder="Enter Amount"
+                                    value={manualAmount}
+                                    onChange={(e) =>
+                                        setManualAmount(e.target.value)
+                                    }
+                                />
+                            </RpFormField>
                         </div>
-                    </div>
-                )}
-            </Modal>
+                    </RpFormGroup>
+                </RpFormCard>
+            </RpPage>
+        )
+    }
 
-            <ManualTransactionModal
-                open={isManualOpen}
-                type="withdraw"
-                onClose={() => setIsManualOpen(false)}
-                onSuccess={fetchWithdrawals}
-            />
-
-            {/* CREATE WITHDRAWAL MODAL */}
-            <Modal
-                title="Create New Client Withdrawal"
-                open={isCreateModalOpen}
-                onCancel={() => setIsCreateModalOpen(false)}
-                onOk={() => handleCreateWithdrawal()}
-                confirmLoading={isCreating}
-                okText="Submit Request"
+    if (screen === 'history') {
+        return (
+            <RpPage
+                title="Withdraw History"
+                crumbs={[{ label: 'Withdraw History' }]}
             >
-                <div className="space-y-3 pt-2 text-xs">
-                    <div className="grid grid-cols-2 gap-3">
-                        <div>
-                            <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                Client Username <span className="text-error">*</span>
-                            </label>
-                            <Input
-                                placeholder="e.g. KAASH26"
-                                value={newUsername}
-                                onChange={(e) => setNewUsername(e.target.value)}
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                Portal / Site
-                            </label>
-                            <Select
-                                value={newSite}
-                                onChange={(val) => setNewSite(val)}
-                                className="w-full"
-                                options={[
-                                    { label: 'Mastan 247', value: 'Mastan 247' },
-                                    { label: 'Mastan365', value: 'Mastan365' },
-                                    { label: 'Mastan99', value: 'Mastan99' },
-                                    { label: 'Mastanredd', value: 'Mastanredd' },
-                                ]}
-                            />
-                        </div>
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                            Withdrawal Amount (₹) <span className="text-error">*</span>
-                        </label>
-                        <Input
-                            type="number"
-                            placeholder="e.g. 5000"
-                            value={newAmount}
-                            onChange={(e) => setNewAmount(e.target.value)}
+                <RpFilterCard compact onSubmit={fetchWithdrawals}>
+                    <RpField label="Domain" col="md-3">
+                        <select
+                            className="rp-input"
+                            value={histDomain}
+                            onChange={(e) => setHistDomain(e.target.value)}
+                        >
+                            <option value="">Select domain</option>
+                            {domainOptions.map((d) => (
+                                <option key={d} value={d}>
+                                    {d}
+                                </option>
+                            ))}
+                        </select>
+                    </RpField>
+                    <RpField label="Status">
+                        <select
+                            className="rp-input"
+                            value={histStatus}
+                            onChange={(e) => setHistStatus(e.target.value)}
+                        >
+                            <option value="">Select status</option>
+                            <option value="Pending">Pending</option>
+                            <option value="Approved">Approved</option>
+                            <option value="Rejected">Rejected</option>
+                        </select>
+                    </RpField>
+                    <RpField label="Type">
+                        <select
+                            className="rp-input"
+                            value={histType}
+                            onChange={(e) => setHistType(e.target.value)}
+                        >
+                            <option value="">Select type</option>
+                            <option value="Client">Client</option>
+                            <option value="Manual">Manual</option>
+                            <option value="Cash settlement">
+                                Cash settlement
+                            </option>
+                        </select>
+                    </RpField>
+                    <RpField label="Username">
+                        <input
+                            className="rp-input"
+                            value={histUser}
+                            onChange={(e) => setHistUser(e.target.value)}
                         />
-                    </div>
+                    </RpField>
+                    <RpField label="UTR Number">
+                        <input
+                            className="rp-input"
+                            value={histUtr}
+                            onChange={(e) => setHistUtr(e.target.value)}
+                        />
+                    </RpField>
+                    <RpField group label="Start date">
+                        <input
+                            type="date"
+                            className="rp-input"
+                            value={startDate}
+                            onChange={(e) => setStartDate(e.target.value)}
+                        />
+                    </RpField>
+                    <RpField group label="End date">
+                        <input
+                            type="date"
+                            className="rp-input"
+                            value={endDate}
+                            onChange={(e) => setEndDate(e.target.value)}
+                        />
+                    </RpField>
+                    <RpFilterButton disabled={loading}>Search</RpFilterButton>
+                </RpFilterCard>
+                <RpTable
+                    footerBar
+                    columns={historyColumns}
+                    rows={historyRows}
+                    loading={tableLoading}
+                    rowKey={(w) => w.id}
+                    pageSize={50}
+                />
+                {dialogs}
+            </RpPage>
+        )
+    }
 
-                    <div className="grid grid-cols-2 gap-3">
-                        <div>
-                            <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                Account Holder Name
-                            </label>
-                            <Input
-                                placeholder="e.g. Kashyap J"
-                                value={newAccountName}
-                                onChange={(e) => setNewAccountName(e.target.value)}
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                Bank Name
-                            </label>
-                            <Input
-                                placeholder="e.g. State Bank of India"
-                                value={newBankName}
-                                onChange={(e) => setNewBankName(e.target.value)}
-                            />
-                        </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                        <div>
-                            <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                Account Number <span className="text-error">*</span>
-                            </label>
-                            <Input
-                                placeholder="e.g. 020100050306026"
-                                value={newAccountNo}
-                                onChange={(e) => setNewAccountNo(e.target.value)}
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                IFSC Code
-                            </label>
-                            <Input
-                                placeholder="e.g. SBIN0001890"
-                                value={newIfsc}
-                                onChange={(e) => setNewIfsc(e.target.value)}
-                            />
-                        </div>
-                    </div>
-                </div>
-            </Modal>
-        </div>
+    return (
+        <RpPage title="Withdraw" crumbs={[{ label: 'List' }]}>
+            <RpFilterCard onSubmit={fetchWithdrawals}>
+                <RpField label="Username">
+                    <input
+                        className="rp-input"
+                        value={listUser}
+                        onChange={(e) => setListUser(e.target.value)}
+                    />
+                </RpField>
+                <RpField label="Status">
+                    <select
+                        className="rp-input"
+                        value={listStatus}
+                        onChange={(e) => setListStatus(e.target.value)}
+                    >
+                        <option value="">Select status</option>
+                        <option value="Pending">Pending</option>
+                        <option value="Approved">Approved</option>
+                        <option value="Rejected">Rejected</option>
+                    </select>
+                </RpField>
+                <RpField label="Type">
+                    <select
+                        className="rp-input"
+                        value={listType}
+                        onChange={(e) => setListType(e.target.value)}
+                    >
+                        <option value="Client">Client</option>
+                        <option value="Manual">Manual</option>
+                        <option value="Cash adjustment">Cash adjustment</option>
+                    </select>
+                </RpField>
+                <RpFilterButton disabled={loading}>Refresh</RpFilterButton>
+            </RpFilterCard>
+            <RpTable
+                columns={listColumns}
+                rows={listRows}
+                loading={tableLoading}
+                rowKey={(w) => w.id}
+            />
+            {dialogs}
+        </RpPage>
     )
 }
 

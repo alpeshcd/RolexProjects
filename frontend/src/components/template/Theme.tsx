@@ -58,7 +58,7 @@ const Theme = (props: CommonProps) => {
                         boxShadowSecondary: softShadow,
                         boxShadowTertiary: 'none',
                         fontSize: 13,
-                        fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+                        fontFamily: "'Source Sans Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
                     },
                     components: {
                         Layout: {

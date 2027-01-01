@@ -1,7 +1,8 @@
-import { Alert } from 'antd'
-import RolexLogo from '@/components/template/RolexLogo'
-import SignInForm from './components/SignInForm'
+import { useState } from 'react'
+import { useAuth } from '@/auth'
 import useTimeOutMessage from '@/utils/hooks/useTimeOutMessage'
+import { RpWordmark } from '@/components/rolexpanel'
+import type { FormEvent } from 'react'
 
 type SignInProps = {
     disableSubmit?: boolean
@@ -9,37 +10,72 @@ type SignInProps = {
 
 export const SignInBase = ({ disableSubmit }: SignInProps) => {
     const [message, setMessage] = useTimeOutMessage()
+    const [username, setUsername] = useState('')
+    const [password, setPassword] = useState('')
+    const [submitting, setSubmitting] = useState(false)
+    const { signIn } = useAuth()
+
+    const onSubmit = async (e: FormEvent) => {
+        e.preventDefault()
+        if (disableSubmit || submitting) return
+        if (!username.trim() || !password) {
+            setMessage('Please enter your username and password')
+            return
+        }
+        setSubmitting(true)
+        setMessage('')
+        const result = await signIn({
+            username: username.trim(),
+            userName: username.trim(),
+            password,
+            rememberMe: true,
+        })
+        if (result?.status === 'failed') {
+            setMessage(result.message)
+        }
+        setSubmitting(false)
+    }
 
     return (
-        <div className="w-full">
-            {/* Logo on small screens; the brand panel shows it on desktop */}
-            <div className="mb-10 flex justify-center lg:hidden">
-                <RolexLogo />
-            </div>
-
-            <div className="mb-8">
-                <h2 className="text-[28px] leading-tight font-bold tracking-tight text-ink">
-                    Welcome back
-                </h2>
-                <p className="mt-2 text-[14px] text-ink-3 font-normal">
-                    Sign in to your Rolex Admin account to continue.
-                </p>
-            </div>
-
-            {message && (
-                <Alert
-                    message={message}
-                    type="error"
-                    showIcon
-                    className="mb-5 text-[13px]"
-                    style={{ borderRadius: 10 }}
-                />
-            )}
-
-            <SignInForm disableSubmit={disableSubmit} setMessage={setMessage} />
-
-            <div className="mt-10 text-center text-[12px] text-ink-3 font-normal">
-                Rolex Panel v1.0.7
+        <div className="rp-login-page">
+            <div className="rp-login-box">
+                <div className="rp-login-logo">
+                    <RpWordmark />
+                </div>
+                <div className="rp-login-card">
+                    <div className="rp-login-card-body">
+                        <p className="rp-login-box-msg">Sign in to start your session</p>
+                        {message ? <div className="rp-login-error">{message}</div> : null}
+                        <form onSubmit={onSubmit}>
+                            <input
+                                className="rp-login-input"
+                                placeholder="Username"
+                                autoComplete="username"
+                                value={username}
+                                onChange={(e) => setUsername(e.target.value)}
+                            />
+                            <input
+                                className="rp-login-input"
+                                type="password"
+                                placeholder="Password"
+                                autoComplete="current-password"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                            />
+                            <div className="rp-row">
+                                <div className="rp-col-4">
+                                    <button
+                                        type="submit"
+                                        className="rp-btn rp-login-btn rp-btn-block"
+                                        disabled={submitting}
+                                    >
+                                        Sign In
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
             </div>
         </div>
     )

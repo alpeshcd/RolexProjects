@@ -1,0 +1,7 @@
+/* Site user stats: the colour classes go on the cells only; keep the header row in its normal grey. */
+.rp-table th.rp-stat-clients,
+.rp-table th.rp-stat-approved,
+.rp-table th.rp-stat-count,
+.rp-table th.rp-stat-rejected {
+    color: #66748e !important;
+}

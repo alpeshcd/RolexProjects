@@ -14,11 +14,6 @@ export type ThemeConfig = {
     }
 }
 
-// First visit follows the OS setting; afterwards the persisted choice wins.
-const prefersDark =
-    typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-color-scheme: dark)').matches
-
 /**
  * Since some configurations need to be match with specific themes,
  * we recommend to use the configuration that generated from demo.
@@ -26,7 +21,8 @@ const prefersDark =
 export const themeConfig: ThemeConfig = {
     themeSchema: DEFAULT_COLOR_SCHEME,
     direction: THEME_ENUM.DIR_LTR,
-    mode: prefersDark ? THEME_ENUM.MODE_DARK : THEME_ENUM.MODE_LIGHT,
+    // The admin panel only has a light look.
+    mode: THEME_ENUM.MODE_LIGHT,
     panelExpand: false,
     controlSize: 'md',
     layout: {

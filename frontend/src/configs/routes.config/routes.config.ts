@@ -7,6 +7,10 @@ import type { Routes } from '@/@types/routes'
 // the URL) keeps the page mounted instead of reloading it
 const DepositPage = lazy(() => import('@/views/rolex/pages').then(m => ({ default: m.DepositView })))
 const WithdrawPage = lazy(() => import('@/views/rolex/pages').then(m => ({ default: m.WithdrawView })))
+const HomePage = lazy(() => import('@/views/Home'))
+const AddClientsPage = lazy(() => import('@/views/rolex/pages').then(m => ({ default: m.AddClientsView })))
+const AccountsPage = lazy(() => import('@/views/rolex/pages').then(m => ({ default: m.AccountsView })))
+const ExtraUsersPage = lazy(() => import('@/views/rolex/pages').then(m => ({ default: m.ExtraUsersView })))
 
 export const publicRoutes: Routes = [
     ...authRoute,
@@ -16,7 +20,13 @@ export const protectedRoutes: Routes = [
     {
         key: 'rolex.dashboard',
         path: '/home',
-        component: lazy(() => import('@/views/Home')),
+        component: HomePage,
+        authority: [],
+    },
+    {
+        key: 'rolex.dashboard',
+        path: '/dashboard',
+        component: HomePage,
         authority: [],
     },
     {
@@ -40,13 +50,25 @@ export const protectedRoutes: Routes = [
     {
         key: 'rolex.clients.add',
         path: '/clients/add',
-        component: lazy(() => import('@/views/rolex/pages').then(m => ({ default: m.AddClientsView }))),
+        component: AddClientsPage,
+        authority: [],
+    },
+    {
+        key: 'rolex.clients.add',
+        path: '/clients/create',
+        component: AddClientsPage,
         authority: [],
     },
     {
         key: 'rolex.accounts.list',
         path: '/accounts',
-        component: lazy(() => import('@/views/rolex/pages').then(m => ({ default: m.AccountsView }))),
+        component: AccountsPage,
+        authority: [],
+    },
+    {
+        key: 'rolex.accounts.list',
+        path: '/accounts/disabled',
+        component: AccountsPage,
         authority: [],
     },
     {
@@ -86,6 +108,12 @@ export const protectedRoutes: Routes = [
         authority: [],
     },
     {
+        key: 'rolex.deposit.utrPending',
+        path: '/deposits/utr-entry/list',
+        component: DepositPage,
+        authority: [],
+    },
+    {
         key: 'rolex.deposit.utrRemoved',
         path: '/deposits/utr-entry/removed-list',
         component: DepositPage,
@@ -116,9 +144,33 @@ export const protectedRoutes: Routes = [
         authority: [],
     },
     {
+        key: 'rolex.withdraw.manual',
+        path: '/withdrawals/manual/create',
+        component: WithdrawPage,
+        authority: [],
+    },
+    {
         key: 'rolex.extraUsers.manage',
         path: '/extra-users',
-        component: lazy(() => import('@/views/rolex/pages').then(m => ({ default: m.ExtraUsersView }))),
+        component: ExtraUsersPage,
+        authority: [],
+    },
+    {
+        key: 'rolex.extraUsers.manage',
+        path: '/users/create',
+        component: ExtraUsersPage,
+        authority: [],
+    },
+    {
+        key: 'rolex.extraUsers.manage',
+        path: '/users',
+        component: ExtraUsersPage,
+        authority: [],
+    },
+    {
+        key: 'rolex.extraUsers.manage',
+        path: '/users/inactive',
+        component: ExtraUsersPage,
         authority: [],
     },
     {

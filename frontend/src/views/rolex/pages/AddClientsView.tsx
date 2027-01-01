@@ -1,41 +1,88 @@
 import { useState, useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import {
-    Card,
-    Button,
-    Input,
-    Select,
-    Tag,
-    Space,
-    Breadcrumb,
-    Typography,
-    Row,
-    Col,
-} from 'antd'
-import {
-    ArrowLeftOutlined,
-    CheckOutlined,
-    UserAddOutlined,
-    GlobalOutlined,
-} from '@ant-design/icons'
+import { useLocation, useNavigate } from 'react-router-dom'
 import toast from '@/components/ui/toast'
 import Notification from '@/components/ui/Notification'
 import { apiCreateClientFromForm } from '@/services/AuthService'
 import { apiGetPortals } from '@/services/GlobalSearchService'
+import { RpPage, RpFormCard, RpFormField } from '@/components/rolexpanel'
+import type { DomainPortal } from '@/@types/globalSearch'
 
-const { Title, Text } = Typography
+/** The API's error text, if it sent one */
+const errorDetail = (err: unknown) =>
+    (err as { response?: { data?: { detail?: unknown } } })?.response?.data
+        ?.detail
 
-const DEFAULT_MASTERS = [
-    { label: 'Mastan777(mastan247.club)', value: 'Mastan777(mastan247.club)', site: 'Mastan247' },
-    { label: 'Mastan365m(mastan365.com)', value: 'Mastan365m(mastan365.com)', site: 'Mastan365' },
-    { label: 'Mastan99m(mastan99.com)', value: 'Mastan99m(mastan99.com)', site: 'Mastan99' },
-    { label: 'Mastanreddymas(mastanreddy.com)', value: 'Mastanreddymas(mastanreddy.com)', site: 'Mastanredd' },
+type MasterOption = {
+    label: string
+    value: string
+    /** lower-case ids the ?master= query may use (portal id, username, domain...) */
+    keys: string[]
+}
+
+const makeOption = (
+    label: string,
+    keys: (string | number | undefined | null)[],
+): MasterOption => ({
+    label,
+    value: label,
+    keys: [label, ...keys]
+        .filter((k) => k !== undefined && k !== null && k !== '')
+        .map((k) => String(k).toLowerCase()),
+})
+
+const DEFAULT_MASTERS: MasterOption[] = [
+    makeOption('Mastan777(mastan247.club)', [
+        'Mastan777',
+        'mastan247.club',
+        'mastan247',
+    ]),
+    makeOption('Mastan365m(mastan365.com)', [
+        'Mastan365m',
+        'mastan365.com',
+        'mastan365',
+    ]),
+    makeOption('Mastan99m(mastan99.com)', [
+        'Mastan99m',
+        'mastan99.com',
+        'mastan99',
+    ]),
+    makeOption('Mastanreddymas(mastanreddy.com)', [
+        'Mastanreddymas',
+        'mastanreddy.com',
+        'mastanreddy',
+    ]),
 ]
+
+/** "MASTAN99M(MASTAN99)" -> "Mastan99m" */
+const portalUser = (p: DomainPortal) => {
+    const u = (p.domain_title || p.domain_key || '').split('(')[0].trim()
+    return u.charAt(0).toUpperCase() + u.slice(1).toLowerCase()
+}
+
+/** Option text "Mastan99m(mastan99.com)" */
+const portalOption = (p: DomainPortal) =>
+    makeOption(`${portalUser(p)}(${p.domain_url})`, [
+        p.id,
+        portalUser(p),
+        p.domain_key,
+        p.domain_url,
+        p.domain_title,
+    ])
 
 const AddClientsView = () => {
     const navigate = useNavigate()
-    const [masterList, setMasterList] = useState<{ label: string; value: string; site: string }[]>(DEFAULT_MASTERS)
-    const [selectedMaster, setSelectedMaster] = useState<string>(DEFAULT_MASTERS[0].value)
+    const location = useLocation()
+    const wanted = (new URLSearchParams(location.search).get('master') || '')
+        .trim()
+        .toLowerCase()
+    const pick = (list: MasterOption[]) =>
+        (wanted && list.find((m) => m.keys.includes(wanted))) || list[0]
+
+    const [masterList, setMasterList] =
+        useState<MasterOption[]>(DEFAULT_MASTERS)
+    const [selectedMaster, setSelectedMaster] = useState<string>(
+        () => pick(DEFAULT_MASTERS)?.value ?? '',
+    )
     const [referralCode, setReferralCode] = useState<string>('')
     const [username, setUsername] = useState<string>('')
     const [password, setPassword] = useState<string>('')
@@ -46,29 +93,24 @@ const AddClientsView = () => {
             try {
                 const portals = await apiGetPortals()
                 if (portals && portals.length > 0) {
-                    setMasterList(
-                        portals.map((p) => ({
-                            label: p.domain_title,
-                            value: p.domain_title,
-                            site: p.domain_key,
-                        }))
-                    )
-                    setSelectedMaster(portals[0].domain_title)
+                    const list = portals.map(portalOption)
+                    setMasterList(list)
+                    setSelectedMaster(pick(list).value)
                 }
-            } catch (err) {
+            } catch {
                 // Keep default
             }
         }
         loadPortals()
-    }, [])
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [wanted])
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault()
+    const handleSubmit = async () => {
         if (!username.trim() || !password.trim()) {
             toast.push(
                 <Notification type="warning" title="Required Fields">
                     Username and Password are required.
-                </Notification>
+                </Notification>,
             )
             return
         }
@@ -83,19 +125,26 @@ const AddClientsView = () => {
             })
 
             toast.push(
-                <Notification type="success" title="Client Created Successfully">
+                <Notification
+                    type="success"
+                    title="Client Created Successfully"
+                >
                     Client <strong>{client.username}</strong> registered under{' '}
                     <strong>{client.site || client.master}</strong>!
-                </Notification>
+                </Notification>,
             )
 
             navigate('/clients')
-        } catch (err: any) {
-            const errMsg = err?.response?.data?.detail || 'Failed to create client'
+        } catch (err) {
+            const detail = errorDetail(err)
+            const errMsg =
+                typeof detail === 'string' && detail
+                    ? detail
+                    : 'Failed to create client'
             toast.push(
                 <Notification type="danger" title="Error">
                     {errMsg}
-                </Notification>
+                </Notification>,
             )
         } finally {
             setSubmitting(false)
@@ -103,144 +152,61 @@ const AddClientsView = () => {
     }
 
     return (
-        <div className="space-y-4 w-full max-w-4xl mx-auto">
-            {/* Top Sober Ant Design Header */}
-            <div className="panel px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div>
-                    <Breadcrumb
-                        items={[
-                            { title: <Link to="/home">Home</Link> },
-                            { title: <Link to="/clients">Clients</Link> },
-                            { title: 'Add Client' },
-                        ]}
-                        className="text-xs mb-1"
-                    />
-                    <div className="flex items-center gap-2">
-                        <Title level={4} style={{ margin: 0, fontSize: '18px' }}>
-                            Add New Client
-                        </Title>
-                        <Tag color="purple">Register</Tag>
-                    </div>
-                    <Text type="secondary" className="text-xs">
-                        Provision credentials and assign to an exchange master agent
-                    </Text>
-                </div>
-
-                <Button
-                    icon={<ArrowLeftOutlined />}
-                    onClick={() => navigate('/clients')}
-                >
-                    Back to Clients
-                </Button>
-            </div>
-
-            {/* Form Card */}
-            <Card
-                size="small"
-                title={
-                    <div className="flex items-center gap-2 text-sm font-semibold">
-                        <UserAddOutlined className="text-primary" />
-                        <span>Client Registration Form</span>
-                    </div>
-                }
-                className="border border-line"
+        <RpPage
+            title="Clients"
+            crumbs={[{ label: 'List', to: '/clients' }, { label: 'Add' }]}
+        >
+            <RpFormCard
+                title="Add"
+                small="Clients"
+                submitting={submitting}
+                onSubmit={handleSubmit}
             >
-                {/* Master quick select tags */}
-                <div className="mb-4 pb-3 border-b border-line">
-                    <div className="text-xs text-ink-3 font-semibold uppercase tracking-wider mb-2">
-                        Quick Select Master Portal
-                    </div>
-                    <Space wrap>
+                <RpFormField label="Master">
+                    <select
+                        className="rp-input rp-select2"
+                        value={selectedMaster}
+                        onChange={(e) => setSelectedMaster(e.target.value)}
+                    >
                         {masterList.map((m) => (
-                            <Tag.CheckableTag
-                                key={m.value}
-                                checked={selectedMaster === m.value}
-                                onChange={() => setSelectedMaster(m.value)}
-                                style={{
-                                    border: '1px solid var(--line-strong)',
-                                    padding: '4px 10px',
-                                    borderRadius: '6px',
-                                    fontSize: '12px',
-                                }}
-                            >
-                                <GlobalOutlined className="mr-1" />
-                                {m.label.split('(')[0]}
-                            </Tag.CheckableTag>
+                            <option key={m.value} value={m.value}>
+                                {m.label}
+                            </option>
                         ))}
-                    </Space>
-                </div>
-
-                <form onSubmit={handleSubmit} className="space-y-4">
-                    <Row gutter={[16, 16]}>
-                        <Col xs={24} sm={12}>
-                            <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                Master Portal <span className="text-error">*</span>
-                            </label>
-                            <Select
-                                value={selectedMaster}
-                                onChange={(val) => setSelectedMaster(val)}
-                                className="w-full"
-                                options={masterList.map((m) => ({
-                                    label: m.label,
-                                    value: m.value,
-                                }))}
-                            />
-                        </Col>
-
-                        <Col xs={24} sm={12}>
-                            <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                Referral Code
-                            </label>
-                            <Input
-                                placeholder="e.g. ROLEX100 (Optional)"
-                                value={referralCode}
-                                onChange={(e) => setReferralCode(e.target.value)}
-                            />
-                        </Col>
-                    </Row>
-
-                    <Row gutter={[16, 16]}>
-                        <Col xs={24} sm={12}>
-                            <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                Username <span className="text-error">*</span>
-                            </label>
-                            <Input
-                                placeholder="e.g. ROLEX_PLAYER99"
-                                value={username}
-                                onChange={(e) => setUsername(e.target.value)}
-                                required
-                            />
-                        </Col>
-
-                        <Col xs={24} sm={12}>
-                            <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                                Password <span className="text-error">*</span>
-                            </label>
-                            <Input.Password
-                                placeholder="Enter secure password"
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                required
-                            />
-                        </Col>
-                    </Row>
-
-                    <div className="pt-4 border-t border-line flex justify-end gap-3">
-                        <Button onClick={() => navigate('/clients')}>
-                            Cancel
-                        </Button>
-                        <Button
-                            type="primary"
-                            htmlType="submit"
-                            loading={submitting}
-                            icon={<CheckOutlined />}
-                        >
-                            {submitting ? 'Creating Client...' : 'Create Client Account'}
-                        </Button>
-                    </div>
-                </form>
-            </Card>
-        </div>
+                    </select>
+                </RpFormField>
+                <RpFormField label="Referral code">
+                    <input
+                        className="rp-input"
+                        type="text"
+                        placeholder="Enter Referral code"
+                        value={referralCode}
+                        onChange={(e) => setReferralCode(e.target.value)}
+                    />
+                </RpFormField>
+                <RpFormField label="Username">
+                    <input
+                        required
+                        className="rp-input"
+                        type="text"
+                        placeholder="Enter Username"
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                    />
+                </RpFormField>
+                <RpFormField label="Password">
+                    <input
+                        required
+                        className="rp-input"
+                        type="password"
+                        placeholder="Enter password"
+                        autoComplete="new-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                    />
+                </RpFormField>
+            </RpFormCard>
+        </RpPage>
     )
 }
 

@@ -1,27 +1,7 @@
-import { useState, useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import {
-    Card,
-    Button,
-    Input,
-    Select,
-    Tag,
-    Modal,
-    Space,
-    Breadcrumb,
-    Typography,
-    Row,
-    Col,
-    Statistic,
-} from 'antd'
-import {
-    ReloadOutlined,
-    PlusOutlined,
-    QrcodeOutlined,
-    CopyOutlined,
-    CheckOutlined,
-    SearchOutlined,
-} from '@ant-design/icons'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { FaEdit } from 'react-icons/fa'
+import { FaCopy } from 'react-icons/fa6'
 import toast from '@/components/ui/toast'
 import Notification from '@/components/ui/Notification'
 import {
@@ -29,48 +9,121 @@ import {
     apiGetAccountUsers,
     apiUpdateAccount,
 } from '@/services/BankAccountsService'
+import { apiGetDeposits } from '@/services/DepositsService'
 import type { BankAccount } from '@/@types/account'
-import { MdAccountBalance, MdQrCode2 } from 'react-icons/md'
+import {
+    RpBadge,
+    RpField,
+    RpFilterButton,
+    RpFilterCard,
+    RpModal,
+    RpPage,
+    RpStatusBadge,
+    RpTable,
+    RpViewButton,
+    fmtDateTime,
+    fmtIndian,
+    type RpColumn,
+} from '@/components/rolexpanel'
 
-const { Title, Text } = Typography
+type Filters = {
+    user: string
+    name: string
+    number: string
+    /** Max Amount Range (list page only): Both / Below 5000 / Above 5000 */
+    range: string
+    status: string
+}
 
-const AccountsView = () => {
+type NextStatus = 'Active' | 'Inactive' | 'Disabled'
+
+const statusOf = (a: BankAccount) => (a.status || '').toLowerCase()
+
+const amount4 = (v?: number | null) => {
+    const n = Number(v)
+    return v === undefined || v === null || Number.isNaN(n) ? '-' : n.toFixed(4)
+}
+
+/** Uploaded QR image, or one generated from the UPI ID (as before). */
+const qrSrc = (a: BankAccount) =>
+    a.qr_code_url ||
+    `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=upi://pay?pa=${encodeURIComponent(
+        a.account_number,
+    )}&pn=${encodeURIComponent(a.name)}&cu=INR`
+
+const hasQr = (a: BankAccount) =>
+    !!a.qr_code_url || (a.type || '').toUpperCase() === 'UPI'
+
+/** Text followed by the small teal copy pill. */
+const CopyText = ({
+    value,
+    onCopy,
+}: {
+    value?: string | null
+    onCopy: (v: string) => void
+}) =>
+    value ? (
+        <>
+            {value}{' '}
+            <button
+                type="button"
+                className="rp-btn rp-btn-pill rp-btn-success"
+                title="Copy"
+                onClick={() => onCopy(value)}
+            >
+                <FaCopy />
+            </button>
+        </>
+    ) : (
+        <>-</>
+    )
+
+const AccountsList = ({ disabledView }: { disabledView: boolean }) => {
     const navigate = useNavigate()
 
-    // Data state
-    const [accounts, setAccounts] = useState<BankAccount[]>([])
-    const [loading, setLoading] = useState<boolean>(true)
+    const initial: Filters = {
+        user: '',
+        name: '',
+        number: '',
+        range: 'Both',
+        status: disabledView ? 'Active' : 'All',
+    }
 
-    // Filter bar state
-    const [userFilter, setUserFilter] = useState<string>('')
-    const [nameFilter, setNameFilter] = useState<string>('')
-    const [accountNumberFilter, setAccountNumberFilter] = useState<string>('')
-    const [amountRangeFilter, setAmountRangeFilter] = useState<string>('All')
-    const [statusFilter, setStatusFilter] = useState<string>('All')
-    const [userOptions, setUserOptions] = useState<string[]>([])
-
-    // QR Modal State
+    const [rows, setRows] = useState<BankAccount[]>([])
+    const [loading, setLoading] = useState(true)
+    const [form, setForm] = useState<Filters>(initial)
+    const [applied, setApplied] = useState<Filters>(initial)
+    const [users, setUsers] = useState<string[]>([])
+    const [busyId, setBusyId] = useState<number | null>(null)
     const [qrAccount, setQrAccount] = useState<BankAccount | null>(null)
-    const [copiedId, setCopiedId] = useState<string | null>(null)
+    const [depositTotals, setDepositTotals] = useState<Record<
+        number,
+        number
+    > | null>(null)
 
-    // Load accounts
-    const fetchAccounts = async (customParams?: Record<string, any>) => {
+    const set = (key: keyof Filters) => (e: { target: { value: string } }) =>
+        setForm((f) => ({ ...f, [key]: e.target.value }))
+
+    const load = async (f: Filters) => {
         setLoading(true)
         try {
-            const params: Record<string, any> = customParams || {
-                user: userFilter || undefined,
-                name: nameFilter.trim() || undefined,
-                account_number: accountNumberFilter.trim() || undefined,
-                amount_upto: amountRangeFilter !== 'All' ? amountRangeFilter : undefined,
-                status: statusFilter !== 'All' ? statusFilter : undefined,
-            }
-            const data = await apiGetAccounts(params)
-            setAccounts(data)
-        } catch (err) {
+            const data = await apiGetAccounts({
+                user: f.user || undefined,
+                name: f.name.trim() || undefined,
+                account_number: f.number.trim() || undefined,
+                status: disabledView
+                    ? 'Disabled'
+                    : f.status !== 'All'
+                      ? f.status
+                      : undefined,
+            })
+            setRows(data)
+            setApplied(f)
+        } catch {
             toast.push(
                 <Notification type="danger" title="Error">
                     Failed to fetch accounts list
-                </Notification>
+                </Notification>,
             )
         } finally {
             setLoading(false)
@@ -78,422 +131,436 @@ const AccountsView = () => {
     }
 
     useEffect(() => {
-        fetchAccounts()
+        load(initial)
         apiGetAccountUsers()
-            .then(setUserOptions)
-            .catch(() => setUserOptions([]))
+            .then(setUsers)
+            .catch(() => setUsers([]))
+        if (disabledView) {
+            // Total deposit per account = sum of its approved deposits
+            apiGetDeposits({ status: 'Approved' })
+                .then((list) => {
+                    const totals: Record<number, number> = {}
+                    list.forEach((d) => {
+                        if (d.account_id != null)
+                            totals[d.account_id] =
+                                (totals[d.account_id] || 0) +
+                                Number(d.amount || 0)
+                    })
+                    setDepositTotals(totals)
+                })
+                .catch(() => setDepositTotals(null))
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
-    // Search submit
-    const handleSearch = (e?: React.FormEvent) => {
-        if (e) e.preventDefault()
-        fetchAccounts()
+    const userOptions = useMemo(
+        () =>
+            Array.from(
+                new Set([
+                    ...users,
+                    ...rows.map((r) => r.user || '').filter(Boolean),
+                ]),
+            ),
+        [users, rows],
+    )
+
+    const visible = useMemo(
+        () =>
+            rows.filter((a) => {
+                const s = statusOf(a)
+                if (disabledView) return s === 'disabled'
+                if (applied.status === 'All') {
+                    if (s === 'disabled') return false
+                } else if (s !== applied.status.toLowerCase()) {
+                    return false
+                }
+                if (
+                    applied.range !== 'Both' &&
+                    (a.max_deposit || 'Both').toLowerCase() !==
+                        applied.range.toLowerCase()
+                ) {
+                    return false
+                }
+                return true
+            }),
+        [rows, applied, disabledView],
+    )
+
+    const copy = (text: string) => {
+        const done = () =>
+            toast.push(
+                <Notification type="success" title="Copied" duration={2000}>
+                    Copied to clipboard: {text}
+                </Notification>,
+            )
+        const fail = () =>
+            toast.push(
+                <Notification type="danger" title="Copy failed">
+                    Could not copy to clipboard.
+                </Notification>,
+            )
+        if (!navigator.clipboard) return fail()
+        navigator.clipboard.writeText(text).then(done, fail)
     }
 
-    // Toggle status (Active / Inactive)
-    const handleToggleStatus = async (account: BankAccount) => {
-        const newStatus = account.status === 'Active' ? 'Inactive' : 'Active'
+    const updateStatus = async (account: BankAccount, next: NextStatus) => {
+        setBusyId(account.id)
         try {
-            const updated = await apiUpdateAccount(account.id, {
-                status: newStatus,
-                is_active: newStatus === 'Active',
-            })
-            setAccounts((prev) =>
-                prev.map((a) => (a.id === account.id ? updated : a))
+            // "Disabled" is sent on its own: the backend turns is_active into Active/Inactive
+            const payload: Partial<BankAccount> =
+                next === 'Disabled'
+                    ? { status: 'Disabled' }
+                    : { status: next, is_active: next === 'Active' }
+            const updated = await apiUpdateAccount(account.id, payload)
+            setRows((prev) =>
+                prev.map((a) => (a.id === account.id ? updated : a)),
             )
             toast.push(
                 <Notification type="success" title="Status Updated">
                     Account <strong>{account.name}</strong> is now{' '}
-                    <strong>{newStatus.toUpperCase()}</strong>!
-                </Notification>
+                    <strong>{next.toUpperCase()}</strong>!
+                </Notification>,
             )
-        } catch (err) {
+        } catch {
             toast.push(
                 <Notification type="danger" title="Update Failed">
                     Could not update account status.
-                </Notification>
+                </Notification>,
             )
+        } finally {
+            setBusyId(null)
         }
     }
 
-    // Copy to clipboard
-    const handleCopy = (text: string, id: string) => {
-        navigator.clipboard.writeText(text)
-        setCopiedId(id)
-        toast.push(
-            <Notification type="success" title="Copied" duration={2000}>
-                Copied to clipboard: {text}
-            </Notification>
-        )
-        setTimeout(() => setCopiedId(null), 2000)
-    }
+    const closeQr = useCallback(() => setQrAccount(null), [])
 
-    // KPI Counters
-    const totalAccounts = accounts.length
-    const activeAccounts = accounts.filter((a) => a.status === 'Active').length
-    const inactiveAccounts = accounts.filter((a) => a.status !== 'Active').length
-    const upiAccountsCount = accounts.filter((a) => a.type === 'UPI').length
+    const historyLinks = (a: BankAccount) => (
+        <>
+            <Link
+                to={`/deposits/history?account_id=${a.id}`}
+                className="rp-btn rp-btn-sm rp-btn-primary"
+            >
+                Deposit history
+            </Link>
+            <Link
+                to={`/withdrawals/history?account_id=${a.id}`}
+                className="rp-btn rp-btn-sm rp-btn-primary"
+            >
+                Withdraw history
+            </Link>
+        </>
+    )
+
+    const listColumns: RpColumn<BankAccount>[] = [
+        { key: 'no', title: 'No', render: (_a, i) => i + 1 },
+        { key: 'user', title: 'User', render: (a) => a.user || '-' },
+        {
+            key: 'name',
+            title: 'Name',
+            render: (a) => <CopyText value={a.name} onCopy={copy} />,
+        },
+        { key: 'type', title: 'Type', render: (a) => a.type || '-' },
+        {
+            key: 'category',
+            title: 'Category',
+            render: (a) => a.category || 'No Category',
+        },
+        {
+            key: 'account_number',
+            title: 'A/C No',
+            render: (a) => <CopyText value={a.account_number} onCopy={copy} />,
+        },
+        {
+            key: 'ifsc_code',
+            title: 'IFSC Code',
+            render: (a) => a.ifsc_code || '-',
+        },
+        {
+            key: 'bank_name',
+            title: 'Bank Name',
+            render: (a) => a.bank_name || '-',
+        },
+        {
+            key: 'min_amount',
+            title: 'Min amount',
+            render: (a) => amount4(a.min_amount),
+        },
+        {
+            key: 'max_amount',
+            title: 'Max amount',
+            render: (a) => amount4(a.max_amount),
+        },
+        {
+            key: 'max_deposit',
+            title: 'Max Deposit',
+            render: (a) => a.max_deposit || 'Both',
+        },
+        {
+            key: 'for',
+            title: 'For',
+            render: (a) =>
+                a.is_only_withdrawal ? 'Withdraw' : a.account_for || 'Deposit',
+        },
+        {
+            key: 'status',
+            title: 'Status',
+            render: (a) => <RpStatusBadge status={a.status} />,
+        },
+        {
+            key: 'last_update',
+            title: 'Last Update',
+            render: (a) => a.last_update_str || fmtDateTime(a.last_update),
+        },
+        {
+            key: 'qr',
+            title: 'QR',
+            render: (a) =>
+                hasQr(a) ? (
+                    <RpViewButton onClick={() => setQrAccount(a)}>
+                        QR
+                    </RpViewButton>
+                ) : (
+                    '-'
+                ),
+        },
+        {
+            key: 'action',
+            title: 'Action',
+            render: (a) => {
+                const active = statusOf(a) === 'active'
+                const busy = busyId === a.id
+                return (
+                    <>
+                        <button
+                            type="button"
+                            className="rp-btn rp-btn-sm rp-btn-primary"
+                            title="Edit"
+                            onClick={() =>
+                                navigate(`/accounts/create?id=${a.id}`)
+                            }
+                        >
+                            <FaEdit />
+                        </button>
+                        {active ? (
+                            <button
+                                type="button"
+                                className="rp-btn rp-btn-sm rp-btn-danger"
+                                disabled={busy}
+                                onClick={() => updateStatus(a, 'Inactive')}
+                            >
+                                Inactive
+                            </button>
+                        ) : (
+                            <button
+                                type="button"
+                                className="rp-btn rp-btn-sm rp-btn-success"
+                                disabled={busy}
+                                onClick={() => updateStatus(a, 'Active')}
+                            >
+                                Active
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            className="rp-btn rp-btn-sm rp-btn-warning"
+                            disabled={busy || statusOf(a) === 'disabled'}
+                            onClick={() => updateStatus(a, 'Disabled')}
+                        >
+                            Disable
+                        </button>
+                        {historyLinks(a)}
+                    </>
+                )
+            },
+        },
+    ]
+
+    const disabledColumns: RpColumn<BankAccount>[] = [
+        { key: 'id', title: 'ID', render: (a) => a.id },
+        { key: 'domain', title: 'Domain', render: () => '-' },
+        { key: 'user', title: 'User', render: (a) => a.user || '-' },
+        {
+            key: 'name',
+            title: 'Name',
+            render: (a) => <CopyText value={a.name} onCopy={copy} />,
+        },
+        { key: 'type', title: 'A/C Type', render: (a) => a.type || '-' },
+        {
+            key: 'account_number',
+            title: 'A/C no',
+            render: (a) => <CopyText value={a.account_number} onCopy={copy} />,
+        },
+        {
+            key: 'ifsc_code',
+            title: 'IFSC Code',
+            render: (a) => a.ifsc_code || '-',
+        },
+        {
+            key: 'bank_name',
+            title: 'Bank Name',
+            render: (a) => a.bank_name || '-',
+        },
+        {
+            key: 'min_amount',
+            title: 'Min amount',
+            render: (a) => amount4(a.min_amount),
+        },
+        {
+            key: 'max_amount',
+            title: 'Max amount',
+            render: (a) => amount4(a.max_amount),
+        },
+        {
+            key: 'total_deposit',
+            title: 'Total deposit',
+            render: (a) =>
+                depositTotals ? fmtIndian(depositTotals[a.id] || 0) : '-',
+        },
+        {
+            key: 'total_withdrawals',
+            title: 'Total withdrawals',
+            render: () => '-',
+        },
+        {
+            key: 'status',
+            title: 'Status',
+            render: () => <RpBadge tone="warning">Disabled</RpBadge>,
+        },
+        {
+            key: 'last_update',
+            title: 'Last update',
+            render: (a) => a.last_update_str || fmtDateTime(a.last_update),
+        },
+        {
+            key: 'action',
+            title: 'Action',
+            render: (a) => (
+                <>
+                    <button
+                        type="button"
+                        className="rp-btn rp-btn-sm rp-btn-success"
+                        disabled={busyId === a.id}
+                        onClick={() => updateStatus(a, 'Active')}
+                    >
+                        Active
+                    </button>
+                    {historyLinks(a)}
+                </>
+            ),
+        },
+    ]
 
     return (
-        <div className="space-y-4 w-full">
-            {/* Top Sober Ant Design Header */}
-            <div className="panel px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div>
-                    <Breadcrumb
-                        items={[
-                            { title: <Link to="/home">Home</Link> },
-                            { title: 'Accounts' },
-                            { title: 'Payment Gateways' },
-                        ]}
-                        className="text-xs mb-1"
+        <RpPage
+            title={disabledView ? 'Disabled Accounts' : 'Accounts'}
+            crumbs={[{ label: 'List' }]}
+        >
+            <RpFilterCard onSubmit={() => load(form)}>
+                <RpField label="User">
+                    <select
+                        className="rp-input rp-select2"
+                        value={form.user}
+                        onChange={set('user')}
+                    >
+                        <option value="">Select User</option>
+                        {userOptions.map((u) => (
+                            <option key={u} value={u}>
+                                {u}
+                            </option>
+                        ))}
+                    </select>
+                </RpField>
+                <RpField label="A/C name">
+                    <input
+                        className="rp-input"
+                        placeholder="Enter name"
+                        value={form.name}
+                        onChange={set('name')}
                     />
-                    <div className="flex items-center gap-2">
-                        <Title level={4} style={{ margin: 0, fontSize: '18px' }}>
-                            Bank & Payment Accounts
-                        </Title>
-                        <Tag color="blue">Gateways</Tag>
-                    </div>
-                    <Text type="secondary" className="text-xs">
-                        Corporate bank accounts, UPI VPA channels, and deposit collection gateways
-                    </Text>
-                </div>
-
-                <Space wrap>
-                    <Button
-                        type="primary"
-                        icon={<PlusOutlined />}
-                        onClick={() => navigate('/accounts/create')}
-                    >
-                        Add Account
-                    </Button>
-                    <Button
-                        icon={<ReloadOutlined className={loading ? 'animate-spin' : ''} />}
-                        onClick={() => fetchAccounts()}
-                    >
-                        Refresh
-                    </Button>
-                </Space>
-            </div>
-
-            {/* KPI Summary Strip */}
-            <Row gutter={[12, 12]}>
-                <Col xs={12} sm={6}>
-                    <Card size="small" className="border border-line">
-                        <Statistic
-                            title={<span className="text-xs uppercase text-ink-3 font-medium">Total Gateways</span>}
-                            value={totalAccounts}
-                            valueStyle={{ fontSize: '18px', fontWeight: 600, color: 'var(--ink)' }}
-                        />
-                    </Card>
-                </Col>
-                <Col xs={12} sm={6}>
-                    <Card size="small" className="border border-line">
-                        <Statistic
-                            title={<span className="text-xs uppercase text-ink-3 font-medium">Active Channels</span>}
-                            value={activeAccounts}
-                            valueStyle={{ fontSize: '18px', fontWeight: 600, color: 'var(--success)' }}
-                            suffix={<span className="text-xs font-normal text-ink-3">Live</span>}
-                        />
-                    </Card>
-                </Col>
-                <Col xs={12} sm={6}>
-                    <Card size="small" className="border border-line">
-                        <Statistic
-                            title={<span className="text-xs uppercase text-ink-3 font-medium">Inactive Reserve</span>}
-                            value={inactiveAccounts}
-                            valueStyle={{ fontSize: '18px', fontWeight: 600, color: 'var(--error)' }}
-                        />
-                    </Card>
-                </Col>
-                <Col xs={12} sm={6}>
-                    <Card size="small" className="border border-line">
-                        <Statistic
-                            title={<span className="text-xs uppercase text-ink-3 font-medium">UPI VPAs</span>}
-                            value={upiAccountsCount}
-                            valueStyle={{ fontSize: '18px', fontWeight: 600, color: 'var(--primary)' }}
-                            suffix={<span className="text-xs font-normal text-ink-3">Channels</span>}
-                        />
-                    </Card>
-                </Col>
-            </Row>
-
-            {/* Filter Card */}
-            <Card size="small" className="border border-line">
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-3 items-end">
-                    <div>
-                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                            User
-                        </label>
-                        <Select
-                            value={userFilter || ''}
-                            onChange={(val) => setUserFilter(val)}
-                            className="w-full"
-                            options={[
-                                { label: 'All Users', value: '' },
-                                ...userOptions.map((u) => ({ label: u, value: u })),
-                            ]}
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                            A/C Name
-                        </label>
-                        <Input
-                            placeholder="Enter name"
-                            value={nameFilter}
-                            onChange={(e) => setNameFilter(e.target.value)}
-                            onPressEnter={() => handleSearch()}
-                            allowClear
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                            A/C Number
-                        </label>
-                        <Input
-                            placeholder="Enter number"
-                            value={accountNumberFilter}
-                            onChange={(e) => setAccountNumberFilter(e.target.value)}
-                            onPressEnter={() => handleSearch()}
-                            allowClear
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                            Amount Range
-                        </label>
-                        <Select
-                            value={amountRangeFilter}
-                            onChange={(val) => setAmountRangeFilter(val)}
-                            className="w-full"
-                            options={[
-                                { label: 'All', value: 'All' },
-                                { label: 'Up to 10,000', value: '10000' },
-                                { label: 'Up to 20,000', value: '20000' },
-                                { label: 'Up to 40,000', value: '40000' },
-                            ]}
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-ink-2 uppercase tracking-wider mb-1">
-                            Status
-                        </label>
-                        <Select
-                            value={statusFilter}
-                            onChange={(val) => setStatusFilter(val)}
-                            className="w-full"
-                            options={[
-                                { label: 'All', value: 'All' },
-                                { label: 'Active', value: 'Active' },
-                                { label: 'Inactive', value: 'Inactive' },
-                            ]}
-                        />
-                    </div>
-
-                    <div>
-                        <Button
-                            type="primary"
-                            icon={<SearchOutlined />}
-                            onClick={() => handleSearch()}
-                            className="w-full"
-                            loading={loading}
+                </RpField>
+                <RpField label="A/C Number">
+                    <input
+                        className="rp-input"
+                        placeholder="Enter number"
+                        value={form.number}
+                        onChange={set('number')}
+                    />
+                </RpField>
+                {disabledView ? null : (
+                    <RpField label="Max Amount Range">
+                        <select
+                            className="rp-input"
+                            value={form.range}
+                            onChange={set('range')}
                         >
-                            SEARCH
-                        </Button>
-                    </div>
-                </div>
-            </Card>
-
-            {/* Accounts Table Card */}
-            <Card size="small" bodyStyle={{ padding: 0 }} className="border border-line overflow-hidden">
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs border-collapse">
-                        <thead className="bg-surface-2 text-[11px] font-bold text-ink-2 uppercase tracking-wider border-b border-line">
-                            <tr>
-                                <th className="py-2.5 px-3 w-10 text-center">NO</th>
-                                <th className="py-2.5 px-3">USER</th>
-                                <th className="py-2.5 px-3">NAME</th>
-                                <th className="py-2.5 px-3 text-center">TYPE</th>
-                                <th className="py-2.5 px-3">CATEGORY</th>
-                                <th className="py-2.5 px-3">A/C NO</th>
-                                <th className="py-2.5 px-3">IFSC CODE</th>
-                                <th className="py-2.5 px-3">BANK NAME</th>
-                                <th className="py-2.5 px-3 text-right">MIN AMOUNT</th>
-                                <th className="py-2.5 px-3 text-right">MAX AMOUNT</th>
-                                <th className="py-2.5 px-3 text-center">MAX DEPOSIT</th>
-                                <th className="py-2.5 px-3 text-center">FOR</th>
-                                <th className="py-2.5 px-3 text-center">STATUS</th>
-                                <th className="py-2.5 px-3">LAST UPDATE</th>
-                                <th className="py-2.5 px-3 text-center">QR</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-line">
-                            {loading ? (
-                                <tr>
-                                    <td colSpan={15} className="py-10 text-center text-ink-3 font-medium">
-                                        Loading accounts...
-                                    </td>
-                                </tr>
-                            ) : accounts.length === 0 ? (
-                                <tr>
-                                    <td colSpan={15} className="py-10 text-center text-ink-3 font-medium">
-                                        No Data Available In Table
-                                    </td>
-                                </tr>
-                            ) : (
-                                accounts.map((acc, index) => (
-                                    <tr
-                                        key={acc.id || index}
-                                        className="hover:bg-surface-hover transition-colors"
-                                    >
-                                        <td className="py-2.5 px-3 text-center text-ink-3 font-semibold text-[11px]">
-                                            {index + 1}
-                                        </td>
-                                        <td className="py-2.5 px-3 font-semibold text-ink-2">
-                                            {acc.user || 'MASTAN99M'}
-                                        </td>
-                                        <td className="py-2.5 px-3 font-bold text-ink whitespace-nowrap">
-                                            {acc.name}
-                                        </td>
-                                        <td className="py-2.5 px-3 text-center">
-                                            <Tag color="geekblue">{acc.type || 'UPI'}</Tag>
-                                        </td>
-                                        <td className="py-2.5 px-3 text-ink-3 text-[11px] whitespace-nowrap">
-                                            {acc.category || 'No Category'}
-                                        </td>
-                                        <td className="py-2.5 px-3 font-mono text-[11px] text-primary font-medium whitespace-nowrap">
-                                            <div className="flex items-center gap-1.5">
-                                                <span>{acc.account_number}</span>
-                                                <Button
-                                                    type="text"
-                                                    size="small"
-                                                    icon={
-                                                        copiedId === `ac-${acc.id}` ? (
-                                                            <CheckOutlined className="text-success" />
-                                                        ) : (
-                                                            <CopyOutlined className="text-xs" />
-                                                        )
-                                                    }
-                                                    onClick={() => handleCopy(acc.account_number, `ac-${acc.id}`)}
-                                                />
-                                            </div>
-                                        </td>
-                                        <td className="py-2.5 px-3 text-ink-3 font-mono text-[11px]">
-                                            {acc.ifsc_code || '-'}
-                                        </td>
-                                        <td className="py-2.5 px-3 text-ink-2 font-medium text-[11px]">
-                                            {acc.bank_name || '-'}
-                                        </td>
-                                        <td className="py-2.5 px-3 text-right font-medium text-ink-2">
-                                            {acc.min_amount?.toFixed(2)}
-                                        </td>
-                                        <td className="py-2.5 px-3 text-right font-bold text-ink">
-                                            {acc.max_amount?.toFixed(2)}
-                                        </td>
-                                        <td className="py-2.5 px-3 text-center text-ink-2 text-[11px]">
-                                            {acc.max_deposit || 'Both'}
-                                        </td>
-                                        <td className="py-2.5 px-3 text-center">
-                                            <Tag color="cyan">{acc.account_for || 'Deposit'}</Tag>
-                                        </td>
-                                        <td className="py-2.5 px-3 text-center">
-                                            <Button
-                                                size="small"
-                                                type={acc.status === 'Active' ? 'primary' : 'default'}
-                                                danger={acc.status !== 'Active'}
-                                                style={acc.status === 'Active' ? { backgroundColor: 'var(--success)', borderColor: 'var(--success)' } : undefined}
-                                                onClick={() => handleToggleStatus(acc)}
-                                            >
-                                                {acc.status}
-                                            </Button>
-                                        </td>
-                                        <td className="py-2.5 px-3 text-ink-3 text-[11px] whitespace-nowrap">
-                                            {acc.last_update_str || acc.last_update || '—'}
-                                        </td>
-                                        <td className="py-2.5 px-3 text-center">
-                                            <Button
-                                                size="small"
-                                                icon={<QrcodeOutlined />}
-                                                onClick={() => setQrAccount(acc)}
-                                            >
-                                                QR
-                                            </Button>
-                                        </td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-
-                <div className="px-4 py-2.5 bg-surface-2 border-t border-line flex items-center justify-between text-xs text-ink-3">
-                    <span>Showing <strong>{accounts.length ? 1 : 0}</strong> to <strong>{accounts.length}</strong> entries</span>
-                    <span className="font-medium text-ink-3">Rolex Payment Gateway Management</span>
-                </div>
-            </Card>
-
-            {/* QR Code Modal Dialog */}
-            <Modal
-                title={
-                    <div className="flex items-center gap-2">
-                        <MdQrCode2 className="text-primary text-lg" />
-                        <span>UPI Payment QR Code</span>
-                    </div>
-                }
-                open={!!qrAccount}
-                onCancel={() => setQrAccount(null)}
-                footer={[
-                    <Button key="close" onClick={() => setQrAccount(null)}>
-                        Close
-                    </Button>,
-                    <Button
-                        key="copy"
-                        type="primary"
-                        icon={<CopyOutlined />}
-                        onClick={() => qrAccount && handleCopy(qrAccount.account_number, 'modal-upi')}
-                    >
-                        Copy UPI ID
-                    </Button>,
-                ]}
-                width={400}
-            >
-                {qrAccount && (
-                    <div className="py-3 text-center space-y-3">
-                        <div className="bg-white p-3 border border-line rounded-lg inline-block mx-auto">
-                            {/* Prefer the QR image uploaded for this account; otherwise generate one from the UPI ID */}
-                            <img
-                                src={
-                                    qrAccount.qr_code_url ||
-                                    `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=upi://pay?pa=${encodeURIComponent(
-                                        qrAccount.account_number
-                                    )}&pn=${encodeURIComponent(qrAccount.name)}&cu=INR`
-                                }
-                                alt="UPI QR Code"
-                                className="w-44 h-44 mx-auto object-contain"
-                            />
-                        </div>
-                        <div className="text-[11px] text-ink-3">
-                            {qrAccount.qr_code_url ? 'Uploaded QR image' : 'Generated from the UPI ID'}
-                        </div>
-
-                        <div className="space-y-1">
-                            <div className="text-xs text-ink-3 uppercase font-semibold">Beneficiary Name</div>
-                            <div className="font-bold text-ink">{qrAccount.name}</div>
-                            <div className="font-mono text-xs font-semibold text-primary bg-primary-subtle px-2 py-0.5 rounded inline-block border border-primary-subtle mt-1">
-                                {qrAccount.account_number}
-                            </div>
-                            <div className="text-[11px] text-ink-3 pt-1">
-                                Min: ₹{qrAccount.min_amount} | Max: ₹{qrAccount.max_amount}
-                            </div>
-                        </div>
-                    </div>
+                            <option value="Both">Both</option>
+                            <option value="Below 5000">Below 5000</option>
+                            <option value="Above 5000">Above 5000</option>
+                        </select>
+                    </RpField>
                 )}
-            </Modal>
-        </div>
+                <RpField label="Status">
+                    <select
+                        className="rp-input"
+                        value={form.status}
+                        onChange={set('status')}
+                    >
+                        {disabledView ? null : <option value="All">All</option>}
+                        <option value="Active">Active</option>
+                        <option value="Inactive">Inactive</option>
+                        {disabledView ? null : (
+                            <option value="Disabled">Disabled</option>
+                        )}
+                    </select>
+                </RpField>
+                <RpFilterButton disabled={loading}>Search</RpFilterButton>
+            </RpFilterCard>
+
+            <RpTable<BankAccount>
+                dt={false}
+                footerBar={!disabledView}
+                columns={disabledView ? disabledColumns : listColumns}
+                rows={visible}
+                loading={loading}
+                rowKey={(a) => a.id}
+            />
+
+            <RpModal
+                open={!!qrAccount}
+                title="QR Code"
+                width={400}
+                onClose={closeQr}
+            >
+                {qrAccount ? (
+                    <div style={{ textAlign: 'center' }}>
+                        <img
+                            src={qrSrc(qrAccount)}
+                            alt="QR code"
+                            style={{
+                                width: 200,
+                                height: 200,
+                                objectFit: 'contain',
+                                display: 'inline-block',
+                            }}
+                        />
+                    </div>
+                ) : null}
+            </RpModal>
+        </RpPage>
+    )
+}
+
+/** Serves /accounts (active + inactive) and /accounts/disabled. */
+const AccountsView = () => {
+    const { pathname } = useLocation()
+    const disabledView = pathname
+        .replace(/\/+$/, '')
+        .endsWith('/accounts/disabled')
+    return (
+        <AccountsList
+            key={disabledView ? 'disabled' : 'list'}
+            disabledView={disabledView}
+        />
     )
 }
 
