@@ -58,8 +58,30 @@ const portalHeading = (p: DomainPortal) =>
         ? p.domain_title
         : `${p.domain_title || p.domain_key}(${p.brand_name})`
 
-/** Site name shown as the card logo */
+/** Site name shown when a site has no logo file */
 const siteName = (p: DomainPortal) => p.brand_name || p.domain_key
+
+/**
+ * Card logos: src/assets/sites/<domain_url>.png, e.g. mastan99.com.png.
+ * A site without a file shows its name as text instead.
+ */
+const SITE_LOGOS = Object.fromEntries(
+    Object.entries(
+        import.meta.glob<string>('../../../assets/sites/*.{png,webp,svg}', {
+            eager: true,
+            import: 'default',
+        }),
+    ).map(([path, url]) => [
+        path
+            .split('/')
+            .pop()!
+            .replace(/\.(png|webp|svg)$/, '')
+            .toLowerCase(),
+        url,
+    ]),
+)
+const siteLogo = (p: DomainPortal): string | undefined =>
+    SITE_LOGOS[(p.domain_url || '').toLowerCase()]
 
 const GlobalSearchView = () => {
     const navigate = useNavigate()
@@ -284,6 +306,7 @@ const GlobalSearchView = () => {
             <div className="rp-row">
                 {portals.map((portal) => {
                     const name = siteName(portal)
+                    const logo = siteLogo(portal)
                     return (
                         <div key={portal.id} className="rp-col-md-3 rp-col-6">
                             <div className="rp-domain-card">
@@ -298,16 +321,24 @@ const GlobalSearchView = () => {
                                 >
                                     <FaSyncAlt />
                                 </button>
-                                <div
-                                    className="rp-domain-logo"
-                                    style={
-                                        name.length > 12
-                                            ? { fontSize: 20 }
-                                            : undefined
-                                    }
-                                >
-                                    {name}
-                                </div>
+                                {logo ? (
+                                    <img
+                                        className="rp-domain-logo-img"
+                                        src={logo}
+                                        alt={name}
+                                    />
+                                ) : (
+                                    <div
+                                        className="rp-domain-logo"
+                                        style={
+                                            name.length > 12
+                                                ? { fontSize: 20 }
+                                                : undefined
+                                        }
+                                    >
+                                        {name}
+                                    </div>
+                                )}
                                 <h2>{portalHeading(portal)}</h2>
                                 <div className="rp-domain-stats">
                                     <div className="rp-domain-stat">

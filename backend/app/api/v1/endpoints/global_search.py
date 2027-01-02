@@ -48,7 +48,7 @@ DEFAULT_PORTALS = [
     },
     {
         "domain_key": "mastanreddy",
-        "domain_title": "MASTANREDDYMAS(MASTAN REDD)",
+        "domain_title": "MASTANREDDYMAS(MASTANREDD)",
         "domain_url": "mastanreddy.com",
         "brand_name": "MASTANREDDY CLUB",
         "balance": 2255503.9,

@@ -1051,6 +1051,14 @@ input[type='file'].rp-input {
     white-space: nowrap;
 }
 
+/* the reference's logo: img-fluid, 40px tall, centred */
+.rp-domain-logo-img {
+    display: block;
+    height: 40px;
+    max-width: 100%;
+    margin: 10px auto;
+}
+
 .rp-domain-card h2 {
     margin: 0 0 8px 5px;
     font-size: 14px;
